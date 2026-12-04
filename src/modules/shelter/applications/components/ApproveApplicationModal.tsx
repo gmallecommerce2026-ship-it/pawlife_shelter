@@ -1,5 +1,6 @@
 'use client';
 
+import { NfcAssignButton } from './NfcAssignModal';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   X,
@@ -506,6 +507,11 @@ export const ApproveApplicationModal: React.FC<ApproveApplicationModalProps> = (
               </div>
               <OtherPetsDropdown application={application} open={isOtherPetsOpen} />
             </div>
+          </div>
+
+          {/* Thẻ NFC của bé */}
+          <div className="mb-5">
+            <NfcAssignButton application={application} />
           </div>
 
           {/* Tags Section */}

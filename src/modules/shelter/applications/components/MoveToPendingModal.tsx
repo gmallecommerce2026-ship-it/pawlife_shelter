@@ -2,6 +2,7 @@
 
 'use client';
 
+import { NfcAssignButton } from './NfcAssignModal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
@@ -367,6 +368,9 @@ export const MoveToPendingModal: React.FC<MoveToPendingModalProps> = ({
                 />
               </div>
               <OtherPetsDropdown application={application} open={isOtherPetsOpen} />
+              <div className="mt-3">
+                <NfcAssignButton application={application} />
+              </div>
             </div>
           </div>
           <ApplicantFlagBanner flag={application.applicantFlag} />

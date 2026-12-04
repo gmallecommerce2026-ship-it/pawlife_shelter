@@ -1,6 +1,7 @@
 // src/app/shelter/applications/components/InterviewScheduleModal.tsx
 'use client';
 
+import { NfcAssignButton } from './NfcAssignModal';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   X,
@@ -428,6 +429,11 @@ export const InterviewScheduleModal: React.FC<InterviewScheduleModalProps> = ({
             </div>
           </div>
           <OtherPetsDropdown application={application} open={isOtherPetsOpen} className="-mt-3" />
+          {/* Thẻ NFC của bé */}
+          <div className="mb-4">
+            <NfcAssignButton application={application} />
+          </div>
+
           {/* Form Content */}
           <div className="border border-gray-200 rounded-[16px] p-5 shadow-sm bg-white space-y-4">
             <div>
