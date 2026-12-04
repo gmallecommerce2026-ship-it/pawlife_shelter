@@ -76,13 +76,15 @@ export const SCAN_OUTCOME_LABEL: Record<ShelterNfcScan['outcome'], string> = {
 };
 
 // ---------- Lịch sử thao tác (GET /nfc/shelter/tags/:id/events) ----------
-export type ShelterNfcEventType = 'LINKED' | 'UNLINKED' | 'DISABLED' | 'ENABLED';
+export type ShelterNfcEventType = 'LINKED' | 'UNLINKED' | 'DISABLED' | 'ENABLED' | 'SUSPICIOUS_SCANS';
 
 export interface ShelterNfcEvent {
   type: ShelterNfcEventType;
   petId: string | null;
   actorName: string | null;
   createdAt: string;
+  /** Chỉ có trong /detail (ví dụ cảnh báo quét bất thường: số lượt, khoảng cách tối đa) */
+  meta?: Record<string, any> | null;
 }
 
 export const NFC_EVENT_META: Record<ShelterNfcEventType, { label: string; color: string; dot: string }> = {
@@ -90,4 +92,204 @@ export const NFC_EVENT_META: Record<ShelterNfcEventType, { label: string; color:
   UNLINKED: { label: 'Gỡ khỏi pet',       color: '#6B6880', dot: '#A5A3B5' },
   DISABLED: { label: 'Vô hiệu hoá',       color: '#C23030', dot: '#F46767' },
   ENABLED:  { label: 'Kích hoạt lại',     color: '#1D4ED8', dot: '#3B82F6' },
+  SUSPICIOUS_SCANS: { label: 'Cảnh báo quét bất thường', color: '#B45309', dot: '#F59E0B' },
 };
+
+/** Tra nhãn sự kiện, không vỡ khi backend thêm loại sự kiện mới */
+export const getNfcEventMeta = (type: string) =>
+  (NFC_EVENT_META as Record<string, { label: string; color: string; dot: string }>)[type]
+  ?? { label: type, color: '#6B6880', dot: '#A5A3B5' };
+
+// ---------- Toàn bộ thông tin của thẻ (GET /nfc/shelter/tags/:id/detail) ----------
+export type Localized = string | { vi?: string; en?: string } | null | undefined;
+
+export interface NfcDetailUserLite {
+  id: string;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  shelterRole?: string | null;
+}
+
+export interface NfcDetailCard {
+  id: string;
+  code: string;
+  state: NfcCardState;
+  chipType: string;
+  linkedAt: string | null;
+  lastScannedAt: string | null;
+  scanCount: number;
+  linkCount: number;
+  createdAt: string;
+  updatedAt: string;
+  shelter: { id: string; name: string } | null;
+  linkedBy: NfcDetailUserLite | null;
+}
+
+export interface NfcDetailPet {
+  id: string;
+  name: string;
+  isShelterPet: boolean;
+  species: Localized;
+  breed?: Localized;
+  description?: Localized;
+  color?: Localized;
+  traits?: Localized;
+  idealHome?: Localized;
+  lostDetails?: Localized;
+  status: NfcCardPetStatus;
+  gender?: 'MALE' | 'FEMALE' | 'UNKNOWN' | null;
+  size?: 'SMALL' | 'MEDIUM' | 'LARGE' | null;
+  weight?: number | null;
+  dob?: string | null;
+  ageText?: string | null;
+  microchipNumber?: string | null;
+  idSetByShelter?: string | null;
+  shelterInternalId?: string | null;
+  isVaccinated?: boolean;
+  isSpayedNeutered?: boolean;
+  vaccinationStatus?: 'NOT_VACCINATED' | 'IN_PROGRESS' | 'VACCINATED';
+  vaccinationNote?: string | null;
+  vetVerificationStatus?: string;
+  qrVerificationStatus?: string;
+  qrCodeUrl?: string | null;
+  needsQrReplacement?: boolean;
+  area?: string | null;
+  listingNote?: string | null;
+  extraNote?: string | null;
+  photoNote?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  contactAddress?: string | null;
+  personalityTags?: unknown;
+  goodWith?: unknown;
+  badWith?: unknown;
+  lostPhotos?: string | null;
+  lostLatitude?: number | null;
+  lostLongitude?: number | null;
+  lostRadius?: number | null;
+  lostDate?: string | null;
+  lostDateTime?: string | null;
+  lostLocation?: string | null;
+  lostContactName?: string | null;
+  lostContactPhone?: string | null;
+  lostContactAddress?: string | null;
+  adoptedAt?: string | null;
+  preAdoptionStatus?: NfcCardPetStatus | null;
+  nameLastUpdatedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  ownerId?: string | null;
+  images: { id?: string; url: string; createdAt?: string }[];
+  traitsList?: { id: string; name: Localized }[];
+  requirements?: { id: string; key: string; label: Localized }[];
+  medicalRecords?: NfcDetailMedicalRecord[];
+  notes?: { id: string; content: string; createdAt: string; author?: { id: string; name?: string | null; avatarUrl?: string | null } | null }[];
+  shelter?: { id: string; name: string; avatarUrl?: string | null; address?: string | null; contactInfo?: string | null } | null;
+  tags?: { id: string; status: string; linkedAt?: string | null; linkCount: number; createdAt: string }[];
+  _count?: { interactions: number; favoritedBy: number; adoptionApplications: number };
+}
+
+export interface NfcDetailMedicalRecord {
+  id: string;
+  type: string;
+  vaccineCategory?: string | null;
+  recordName: Localized;
+  recordDate: string;
+  images?: unknown;
+  hasNextDueDate: boolean;
+  nextDueDate?: string | null;
+  nextDueName?: Localized;
+  verificationStatus: string;
+  isPublic: boolean;
+}
+
+export interface NfcDetailOwner {
+  id: string;
+  name?: string | null;
+  email: string;
+  phone?: string | null;
+  gender?: string | null;
+  dob?: string | null;
+  avatarUrl?: string | null;
+  provider: string;
+  role: string;
+  isDeleted: boolean;
+  createdAt: string;
+}
+
+export interface NfcDetailDocument {
+  id: string;
+  key: string;
+  label: string;
+  description: string;
+  category: 'SHELTER' | 'VETERINARY' | 'APPLICANT' | 'STAFF';
+  status: 'PENDING_SUBMISSION' | 'PENDING_REVIEW' | 'ACCEPTED' | 'REJECTED';
+  fileUrl?: string | null;
+  fileName?: string | null;
+  fileSizeLabel?: string | null;
+  submittedAt?: string | null;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  requestedAt: string;
+}
+
+export interface NfcDetailApplication {
+  id: string;
+  status: string;
+  source: string;
+  fullName: string;
+  phone: string;
+  zalo: string;
+  dob?: string | null;
+  adoptFor: string;
+  location: string;
+  housing: string;
+  children: string;
+  cage: string;
+  petExperience: string;
+  prevPetHistory: string;
+  employmentStatus: string;
+  adoptionReason: string;
+  commitments: Record<string, string> | null;
+  otherQuestion?: string | null;
+  reviewNote?: string | null;
+  nextFollowUpDate?: string | null;
+  verificationPhotos?: string[] | null;
+  contactEmail?: string | null;
+  phoneNormalized?: string | null;
+  zaloNormalized?: string | null;
+  claimedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  documents: NfcDetailDocument[];
+  notes: { id: string; type: string; content: string; createdAt: string; author?: { id: string; name?: string | null; avatarUrl?: string | null; role?: string | null; shelterRole?: string | null } | null }[];
+  tags: { tag: { id: string; name: string; color?: string | null } }[];
+  appointment?: {
+    id: string; title?: string | null; appointmentDate: string; startTime: string; endTime: string;
+    type: 'IN_PERSON' | 'ONLINE'; status: string; location?: string | null; meetLink?: string | null;
+    notes?: string | null; cancellationReason?: string | null; members?: unknown;
+  } | null;
+  handover?: {
+    id: string; status: 'PENDING' | 'COMPLETED' | 'CANCELED'; method?: string | null;
+    requireQr: boolean; requireNfc: boolean; codeExpiresAt?: string | null; completedAt?: string | null;
+    acceptedAt?: string | null; previousStatus?: string | null; createdAt: string; updatedAt: string;
+  } | null;
+}
+
+export interface ShelterNfcDetail {
+  card: NfcDetailCard;
+  scans: ShelterNfcScan[];
+  events: ShelterNfcEvent[];
+  /** true: pet của khách, shelter chỉ được xem thông tin thẻ */
+  restricted: boolean;
+  pet: NfcDetailPet | null;
+  owner: NfcDetailOwner | null;
+  ownerStats: { totalApplications: number; successfulAdoptions: number } | null;
+  ownerOtherPets: { id: string; name: string; status: string; breed?: Localized; adoptedAt?: string | null; images: { url: string }[] }[];
+  application: NfcDetailApplication | null;
+  otherApplications: { id: string; status: string; fullName: string; phone: string; createdAt: string; source: string }[];
+  applicantFlag: { reason: string; note?: string | null; createdAt: string } | null;
+  linkGrants: { method: string; status: string; approvedAt?: string | null; expiresAt: string; linkCount: number; lastLinkedAt?: string | null; createdAt: string }[];
+}

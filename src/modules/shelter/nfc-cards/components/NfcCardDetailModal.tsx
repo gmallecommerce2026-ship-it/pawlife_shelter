@@ -1,0 +1,369 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import Link from 'next/link';
+import { toast } from 'react-hot-toast';
+import {
+  X, PawPrint, ScanLine, Link2Off, Loader2, User, Power, ChevronLeft, ChevronRight, Copy, Printer, Nfc,
+  Stethoscope, ClipboardList, ListChecks, RefreshCw, ExternalLink,
+} from 'lucide-react';
+import { ShelterNfcCard, ShelterNfcDetail, timeAgo } from '@/types/nfcCard';
+import { APPLICATION_STATUS_LABEL } from '@/types/application';
+import { getPetStatusMeta } from '@/constants/petStatus';
+import { getShelterNfcDetail, setShelterNfcCardState, unlinkShelterNfcCard } from '@/services/nfcShelterService';
+import { apiErrorMessage } from '@/services/nfcPermissionService';
+import NfcCardVisual from './NfcCardVisual';
+import NfcStateBadge from './NfcStateBadge';
+import { APPLICATION_STATUS_STYLE, Avatar, Pill, toText } from './NfcDetailParts';
+import {
+  ApplicationSection, CardSection, EventsSection, MedicalSection, OwnerSection, PetSection, ScansSection,
+} from './NfcDetailSections';
+
+const escapeHtml = (t: string) => t.replace(/[&<>"']/g, (c) => (
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]
+));
+
+/** Mở cửa sổ in thẻ với cùng bố cục thẻ mẫu của app */
+const printCard = (card: ShelterNfcCard) => {
+  const w = window.open('', '_blank', 'width=460,height=700');
+  if (!w) { toast.error('Trình duyệt đang chặn cửa sổ in'); return; }
+  const off = card.state === 'DISABLED';
+  const petImg = `${window.location.origin}/images/nfc/nfc-pet.png`;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(card.code)}</title><style>
+    @page { size: auto; margin: 14mm; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 0; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: #0D062D; }
+    .card { width: 200px; height: 319px; border-radius: 24px; position: relative; overflow: hidden; background: linear-gradient(160deg, #F0A862 0%, #F3B873 50%, #F6C78C 100%); box-shadow: 0 12px 20px rgba(195,102,22,.35), inset 0 0 0 .6px #fff; }
+    .off .card { background: linear-gradient(160deg, #A3A1AD 0%, #8E8C99 50%, #B9B7C4 100%); box-shadow: none; }
+    .halo { position: absolute; left: 50%; top: 45%; width: 106px; height: 106px; margin: -53px 0 0 -53px; border-radius: 50%; background: rgba(255,236,205,.3); box-shadow: 0 0 36px 10px rgba(255,236,205,.45); }
+    .pet { position: absolute; left: 50%; top: 45%; width: 106px; height: 106px; margin: -53px 0 0 -53px; object-fit: contain; }
+    .brand { position: absolute; left: 0; right: 0; bottom: 44px; text-align: center; color: rgba(255,246,230,.96); letter-spacing: .27em; font-weight: 300; font-size: 16px; }
+    .line { position: absolute; left: 50%; bottom: 36px; width: 20px; height: 1px; margin-left: -10px; background: rgba(255,246,230,.75); }
+    .meta { text-align: center; }
+    .name { font-size: 18px; font-weight: 600; }
+    .code { margin-top: 4px; font-family: ui-monospace, Menlo, monospace; letter-spacing: .2em; font-size: 14px; }
+    .state { margin-top: 6px; font-size: 12px; color: #6B6880; }
+  </style></head><body class="${off ? 'off' : ''}">
+    <div class="card"><div class="halo"></div><img class="pet" src="${petImg}" alt="" /><div class="brand">PawLife</div><div class="line"></div></div>
+    <div class="meta"><div class="name">${escapeHtml(card.petName ?? 'Chưa gán pet')}</div><div class="code">${escapeHtml(card.code)}</div>
+    <div class="state">${off ? 'Thẻ đã vô hiệu hoá' : 'Thẻ đang hoạt động'}</div></div>
+  </body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 350);
+};
+
+const SECTIONS = [
+  { id: 'card', label: 'Thẻ NFC', icon: Nfc },
+  { id: 'pet', label: 'Pet', icon: PawPrint },
+  { id: 'medical', label: 'Y tế', icon: Stethoscope },
+  { id: 'owner', label: 'Chủ pet', icon: User },
+  { id: 'application', label: 'Đơn nhận nuôi', icon: ClipboardList },
+  { id: 'scans', label: 'Lịch sử quét', icon: ScanLine },
+  { id: 'events', label: 'Lịch sử thao tác', icon: ListChecks },
+] as const;
+
+const SummaryLine = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
+    <span className="shrink-0 text-gray-400">{label}</span>
+    <span className="min-w-0 truncate text-right font-medium text-[#0D062D]">{children}</span>
+  </div>
+);
+
+/**
+ * Modal toàn màn hình hiển thị đầy đủ mọi thứ phía sau một thẻ NFC:
+ * thẻ, pet, hồ sơ y tế, chủ pet, đơn nhận nuôi (kèm tài liệu / lịch hẹn / bàn giao / ghi chú) và lịch sử.
+ * Dữ liệu lấy từ GET /nfc/shelter/tags/:id/detail.
+ */
+export const NfcCardDetailModal = ({
+  card, onClose, onChanged, canLink = false, canUnlink = false, onPrev, onNext, position,
+}: {
+  card: ShelterNfcCard | null;
+  onClose: () => void;
+  /** Gọi sau khi gỡ / đổi trạng thái thẻ để trang tải lại danh sách */
+  onChanged: () => void | Promise<void>;
+  canLink?: boolean;
+  canUnlink?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
+  position?: string;
+}) => {
+  const [loaded, setLoaded] = useState<{ id: string; data: ShelterNfcDetail } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [confirming, setConfirming] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [active, setActive] = useState<string>('card');
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const cardId = card?.id;
+
+  // Đổi thẻ: bỏ dữ liệu cũ, về đầu trang
+  useEffect(() => {
+    setLoaded(null);
+    setError(null);
+    setConfirming(false);
+    setActive('card');
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [cardId]);
+
+  // Tải chi tiết; tải lại khi thẻ đổi trạng thái / có lượt quét mới / gán lại (realtime từ danh sách)
+  useEffect(() => {
+    if (!cardId) return;
+    let alive = true;
+    getShelterNfcDetail(cardId)
+      .then((data) => { if (alive) { setLoaded({ id: cardId, data }); setError(null); } })
+      .catch((e) => { if (alive) setError(apiErrorMessage(e, 'Không tải được thông tin thẻ')); });
+    return () => { alive = false; };
+  }, [cardId, card?.state, card?.scanCount, card?.linkedAt, reloadKey]);
+
+  // Esc đóng (hoặc huỷ xác nhận), ← → chuyển thẻ; khoá cuộn nền
+  useEffect(() => {
+    if (!card) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (/INPUT|TEXTAREA|SELECT/.test(t.tagName)) return;
+      if (e.key === 'Escape') {
+        if (confirming) { if (!unlinking) setConfirming(false); return; }
+        if (!unlinking) onClose();
+      }
+      if (confirming) return;
+      if (e.key === 'ArrowLeft' && onPrev) onPrev();
+      if (e.key === 'ArrowRight' && onNext) onNext();
+    };
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [card, onClose, onPrev, onNext, unlinking, confirming]);
+
+  // Làm nổi mục đang xem trên thanh điều hướng
+  const onScroll = useCallback(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const top = box.getBoundingClientRect().top;
+    let current: string = SECTIONS[0].id;
+    for (const s of SECTIONS) {
+      const el = document.getElementById(`nfc-sec-${s.id}`);
+      if (el && el.getBoundingClientRect().top - top <= 140) current = s.id;
+    }
+    setActive(current);
+  }, []);
+
+  const goTo = (id: string) => {
+    document.getElementById(`nfc-sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActive(id);
+  };
+
+  if (!card || typeof document === 'undefined') return null;
+
+  const detail = loaded && loaded.id === card.id ? loaded.data : null;
+  const disabled = card.state === 'DISABLED';
+  const pet = detail?.pet ?? null;
+  const owner = detail?.owner ?? null;
+  const app = detail?.application ?? null;
+  const petStatus = getPetStatusMeta(card.petStatus);
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(card.code);
+      toast.success('Đã sao chép mã thẻ');
+    } catch {
+      toast.error('Không sao chép được mã thẻ');
+    }
+  };
+
+  const doUnlink = async () => {
+    setUnlinking(true);
+    try {
+      await unlinkShelterNfcCard(card.id);
+      toast.success('Đã gỡ thẻ khỏi pet');
+      await onChanged();
+      onClose();
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'Không gỡ được thẻ'));
+    } finally {
+      setUnlinking(false);
+      setConfirming(false);
+    }
+  };
+
+  const doToggle = async () => {
+    const next = disabled ? 'ACTIVE' : 'DISABLED';
+    setToggling(true);
+    try {
+      await setShelterNfcCardState(card.id, next);
+      toast.success(next === 'DISABLED' ? 'Đã vô hiệu hoá thẻ' : 'Đã kích hoạt lại thẻ');
+      await onChanged();
+    } catch (e) {
+      toast.error(apiErrorMessage(e, 'Không đổi được trạng thái thẻ'));
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const btn = 'flex h-10 w-full items-center justify-center gap-2 rounded-full text-[13px] font-semibold transition-colors disabled:opacity-60';
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex flex-col bg-[#F5F5F7] animate-in fade-in duration-200" role="dialog" aria-modal="true" aria-label="Chi tiết thẻ NFC">
+      {/* ---------------------------------------------------------------- header */}
+      <header className="shrink-0 border-b border-gray-200 bg-white pt-[env(safe-area-inset-top)]">
+        <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
+          <button type="button" onClick={onClose} disabled={unlinking} aria-label="Đóng"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5F5F7] text-gray-600 hover:bg-gray-200 disabled:opacity-40">
+            <X size={18} />
+          </button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="truncate text-[17px] font-semibold text-[#0D062D] sm:text-[20px]">{card.petName ?? 'Thẻ chưa gán pet'}</h3>
+              <span className="hidden sm:inline-flex"><NfcStateBadge state={card.state} /></span>
+            </div>
+            <p className="truncate font-mono text-[12px] tracking-wider text-gray-400">{card.code}</p>
+          </div>
+
+          <div className="ml-auto flex items-center gap-1">
+            {position && <span className="mr-1 hidden text-[12px] text-gray-400 sm:inline">{position}</span>}
+            <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Thẻ trước"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 disabled:opacity-30"><ChevronLeft size={18} /></button>
+            <button type="button" onClick={onNext} disabled={!onNext} aria-label="Thẻ sau"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 disabled:opacity-30"><ChevronRight size={18} /></button>
+            <button type="button" onClick={() => setReloadKey((k) => k + 1)} aria-label="Tải lại"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"><RefreshCw size={16} /></button>
+          </div>
+        </div>
+
+        {/* Điều hướng nhanh giữa các mục */}
+        <nav className="flex gap-1 overflow-x-auto px-4 pb-2 sm:px-6" aria-label="Các mục thông tin">
+          {SECTIONS.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" onClick={() => goTo(id)}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition-colors ${active === id ? 'bg-[#0D062D] text-white' : 'bg-[#F5F5F7] text-gray-600 hover:bg-gray-200'}`}>
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+        </nav>
+      </header>
+
+      {/* ----------------------------------------------------------------- body */}
+      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-[1400px] gap-6 px-4 py-6 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+          {/* ------------------------------------------------ cột trái: tóm tắt + thao tác */}
+          <aside className="lg:sticky lg:top-0 lg:self-start">
+            <div className="rounded-[20px] border border-gray-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.04)]">
+              <NfcCardVisual code={card.code} state={card.state} petName={card.petName} petImage={card.petImage} />
+              <div className="mt-4 flex items-center justify-between">
+                <NfcStateBadge state={card.state} />
+                <span className="text-[12px] text-gray-400">Quét gần nhất: {timeAgo(card.lastScannedAt)}</span>
+              </div>
+
+              <div className="mt-3 divide-y divide-gray-100 border-t border-gray-100">
+                <SummaryLine label="Pet">{card.petName ?? 'Chưa gán'}</SummaryLine>
+                <SummaryLine label="Trạng thái pet">{card.petStatus ? <Pill bg={petStatus.bg} color={petStatus.color}>{petStatus.label}</Pill> : '—'}</SummaryLine>
+                <SummaryLine label="Chủ pet">{owner ? (owner.name ?? owner.email) : detail ? 'Chưa có chủ' : '…'}</SummaryLine>
+                <SummaryLine label="Đơn nhận nuôi">
+                  {app ? <Pill {...(APPLICATION_STATUS_STYLE[app.status] ?? {})}>{(APPLICATION_STATUS_LABEL as Record<string, string>)[app.status] ?? app.status}</Pill> : detail ? 'Không có' : '…'}
+                </SummaryLine>
+                <SummaryLine label="Lượt quét">{card.scanCount}</SummaryLine>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2">
+                <div className="flex gap-2">
+                  <button type="button" onClick={copyCode} className={`${btn} bg-[#F5F5F7] text-gray-700 hover:bg-gray-200`}><Copy size={14} /> Sao chép mã</button>
+                  <button type="button" onClick={() => printCard(card)} className={`${btn} bg-[#F5F5F7] text-gray-700 hover:bg-gray-200`}><Printer size={14} /> In thẻ</button>
+                </div>
+                {card.petId && card.isShelterPet && (
+                  <Link href={`/shelter/pets/${card.petId}`} className={`${btn} bg-[#E89B5A] text-white hover:bg-[#D98744]`}>
+                    <ExternalLink size={15} /> Mở hồ sơ pet
+                  </Link>
+                )}
+                {card.petId && canLink && card.state !== 'UNASSIGNED' && (
+                  <button type="button" disabled={toggling} onClick={doToggle}
+                    className={`${btn} ${disabled ? 'bg-[#E8F9EE] text-[#00963D] hover:bg-[#d4f3e0]' : 'bg-[#FFE9E9] text-[#C23030] hover:bg-[#ffd9d9]'}`}>
+                    {toggling ? <Loader2 size={15} className="animate-spin" /> : <Power size={15} />}
+                    {disabled ? 'Kích hoạt lại thẻ' : 'Vô hiệu hoá thẻ'}
+                  </button>
+                )}
+                {card.petId && canUnlink && (
+                  <button type="button" onClick={() => setConfirming(true)}
+                    className={`${btn} bg-[#F5F5F7] text-gray-700 hover:bg-red-50 hover:text-red-600`}>
+                    <Link2Off size={15} /> Gỡ thẻ khỏi pet
+                  </button>
+                )}
+              </div>
+              {card.petId && canLink && !disabled && (
+                <p className="mt-2 text-[11px] leading-relaxed text-gray-400">Vô hiệu hoá khi thẻ bị mất hoặc nghi bị sao chép.</p>
+              )}
+            </div>
+
+            {pet && !detail?.restricted && (
+              <div className="mt-4 hidden items-center gap-3 rounded-[20px] border border-gray-100 bg-white p-4 lg:flex">
+                <Avatar src={pet.images[0]?.url} name={pet.name} size={44} />
+                <div className="min-w-0">
+                  <p className="truncate text-[14px] font-semibold text-[#0D062D]">{pet.name}</p>
+                  <p className="truncate text-[12px] text-gray-500">{toText(pet.species)} · {toText(pet.breed) || '—'}</p>
+                </div>
+              </div>
+            )}
+          </aside>
+
+          {/* ------------------------------------------------------- cột phải: các mục */}
+          <main className="min-w-0 space-y-6">
+            {error && !detail && (
+              <div className="flex items-center justify-between rounded-2xl bg-red-50 px-4 py-3 text-[14px] text-red-600">
+                <span>{error}</span>
+                <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="font-semibold underline">Thử lại</button>
+              </div>
+            )}
+
+            {!detail && !error && (
+              <div className="space-y-6">
+                {[0, 1, 2].map((i) => <div key={i} className="h-64 animate-pulse rounded-[20px] bg-white" />)}
+              </div>
+            )}
+
+            {detail && (
+              <>
+                {detail.restricted && (
+                  <div className="rounded-2xl bg-[#FFF8E5] px-4 py-3 text-[13px] leading-relaxed text-[#8A6A00]">
+                    Thẻ gắn với pet của khách hàng. Shelter chỉ xem được thông tin thẻ và lịch sử của thẻ.
+                  </div>
+                )}
+                <CardSection d={detail} />
+                <PetSection d={detail} />
+                <MedicalSection d={detail} />
+                <OwnerSection d={detail} />
+                <ApplicationSection d={detail} />
+                <ScansSection d={detail} />
+                <EventsSection d={detail} />
+              </>
+            )}
+          </main>
+        </div>
+      </div>
+
+      {/* ------------------------------------------------------ xác nhận gỡ thẻ */}
+      {confirming && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0D062D]/50 p-4 backdrop-blur-[2px]" onClick={() => !unlinking && setConfirming(false)}>
+          <div className="w-full max-w-[400px] rounded-[24px] bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-modal="true">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFE9E9] text-[#C23030]"><Link2Off size={22} /></div>
+            <h4 className="text-[18px] font-semibold text-[#0D062D]">Gỡ thẻ khỏi pet?</h4>
+            <p className="mt-2 text-[14px] leading-relaxed text-gray-600">
+              Thẻ sẽ rời khỏi <b>{card.petName}</b>, về kho và có thể gán lại cho pet khác. Lịch sử quét vẫn được giữ.
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button type="button" disabled={unlinking} onClick={() => setConfirming(false)}
+                className="h-11 flex-1 rounded-full bg-[#F5F5F7] text-[14px] font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-50">Huỷ</button>
+              <button type="button" disabled={unlinking} onClick={doUnlink}
+                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-red-500 text-[14px] font-semibold text-white hover:bg-red-600 disabled:opacity-60">
+                {unlinking && <Loader2 size={16} className="animate-spin" />} Gỡ thẻ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
+};
+
+export default NfcCardDetailModal;

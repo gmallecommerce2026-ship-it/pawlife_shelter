@@ -13,7 +13,7 @@ import NfcCardStats from './components/NfcCardStats';
 import NfcScanChart from './components/NfcScanChart';
 import NfcToolbar, { StateFilter, SortKey } from './components/NfcToolbar';
 import NfcCardTable from './components/NfcCardTable';
-import NfcCardDetailDrawer from './components/NfcCardDetailDrawer';
+import NfcCardDetailModal from './components/NfcCardDetailModal';
 import NfcBulkBar from './components/NfcBulkBar';
 import NfcPermissionsPanel from './components/NfcPermissionsPanel';
 import MockRoleSwitcher from './components/MockRoleSwitcher';
@@ -87,7 +87,7 @@ export const NfcCardsPage = () => {
     return () => { socket.off('nfc_tags_changed', onChanged); };
   }, [socket, load]);
 
-  // Giữ drawer đồng bộ với dữ liệu mới (ví dụ vừa vô hiệu hoá)
+  // Giữ modal chi tiết đồng bộ với dữ liệu mới (ví dụ vừa vô hiệu hoá)
   useEffect(() => {
     if (!selected || !cards) return;
     const fresh = cards.find((c) => c.id === selected.id);
@@ -274,7 +274,7 @@ export const NfcCardsPage = () => {
         onClear={() => setSelectedIds(new Set())}
       />
 
-      <NfcCardDetailDrawer
+      <NfcCardDetailModal
         card={selected}
         canLink={canLink}
         canUnlink={canLink}

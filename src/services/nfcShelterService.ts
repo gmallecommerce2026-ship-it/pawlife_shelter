@@ -1,5 +1,5 @@
 import { apiClient } from '@/lib/api/ApiClient';
-import { ShelterNfcCard, ShelterNfcEvent, ShelterNfcScan, ShelterNfcStats } from '@/types/nfcCard';
+import { ShelterNfcCard, ShelterNfcDetail, ShelterNfcEvent, ShelterNfcScan, ShelterNfcStats } from '@/types/nfcCard';
 
 /**
  * Thẻ NFC của shelter (màn Thẻ NFC và chi tiết pet).
@@ -52,6 +52,10 @@ export const getShelterNfcStats = (): Promise<ShelterNfcStats> =>
 /** GET /nfc/shelter/tags/export.csv — trả về nội dung CSV dạng text */
 export const exportShelterNfcCsv = (query: ShelterNfcQuery = {}): Promise<string> =>
   apiClient.get(`/nfc/shelter/tags/export.csv?${toQueryString(query)}`);
+
+/** GET /nfc/shelter/tags/:id/detail — thẻ + pet + chủ pet + đơn nhận nuôi + bàn giao + lịch sử */
+export const getShelterNfcDetail = (cardId: string): Promise<ShelterNfcDetail> =>
+  apiClient.get(`/nfc/shelter/tags/${encodeURIComponent(cardId)}/detail`);
 
 /** GET /nfc/shelter/tags/:id/scans */
 export const getShelterNfcScans = (cardId: string): Promise<ShelterNfcScan[]> =>
