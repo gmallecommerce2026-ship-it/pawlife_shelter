@@ -1,12 +1,12 @@
 // Shape khớp GET /nfc/shelter/tags (backend: nfc-shelter.service.ts).
-// Thẻ có id nội bộ (dùng cho API). KHÔNG có UID chip trên FE.
+// Thẻ có id nội bộ (dùng cho API) và `code` = UID chip, đúng dòng "UID" trên màn NFC Reader của app.
 export type NfcCardState = 'ACTIVE' | 'DISABLED' | 'UNASSIGNED';
 export type NfcCardPetStatus = 'AVAILABLE' | 'PENDING' | 'FOSTERING' | 'REJECTED' | 'HEALTH_ISSUE' | 'ADOPTED';
 
 export interface ShelterNfcCard {
   /** id nội bộ của thẻ, dùng trong URL API */
   id: string;
-  /** Mã hiển thị ngắn do backend sinh từ id (KHÔNG phải UID chip) */
+  /** UID chip chuẩn hoá (HEX in hoa, không dấu ':') — trùng với mã dài hiện trên app khi chạm thẻ */
   code: string;
   state: NfcCardState;
   petId: string | null;
@@ -31,6 +31,13 @@ export const NFC_STATE_META: Record<NfcCardState, { label: string; bg: string; c
   DISABLED:   { label: 'Đã vô hiệu',     bg: '#FFE9E9', color: '#C23030', dot: '#F46767' },
   UNASSIGNED: { label: 'Chưa gán pet',   bg: '#F1F1F4', color: '#6B6880', dot: '#A5A3B5' },
 };
+
+/** Nhóm UID thành từng byte cho dễ đọc: 04A35B2C → "04 A3 5B 2C". Chuỗi gốc (để copy / tìm kiếm) vẫn giữ nguyên. */
+export const groupUid = (code?: string | null): string =>
+  code ? (code.match(/.{1,2}/g) ?? [code]).join(' ') : '—';
+
+/** Số byte của UID (4, 7 hoặc 10) — hiển thị làm chú thích kỹ thuật */
+export const uidBytes = (code?: string | null): number => (code ? Math.ceil(code.length / 2) : 0);
 
 export const fmtDateTime = (iso?: string | null): string =>
   iso ? new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';

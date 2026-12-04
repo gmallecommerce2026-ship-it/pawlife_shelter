@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react';
-import { Localized } from '@/types/nfcCard';
+import { toast } from 'react-hot-toast';
+import { X, ChevronLeft, ChevronRight, ImageOff, Copy, Check, Info, TriangleAlert, Inbox } from 'lucide-react';
+import { Localized, groupUid, uidBytes } from '@/types/nfcCard';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -107,22 +108,25 @@ export const QR_TAG_STATUS_LABEL: Record<string, string> = { ACTIVE: 'Đang dùn
 export const Section = ({
   id, icon: Icon, title, hint, children,
 }: { id: string; icon: React.ElementType; title: string; hint?: React.ReactNode; children: React.ReactNode }) => (
-  <section id={`nfc-sec-${id}`} className="scroll-mt-4 rounded-[20px] border border-gray-100 bg-white p-5 shadow-[0_2px_12px_rgba(0,0,0,0.04)] sm:p-6">
-    <div className="mb-4 flex flex-wrap items-center gap-3">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF4EA] text-[#E89B5A]"><Icon size={17} /></div>
-      <h3 className="text-[17px] font-semibold text-[#0D062D]">{title}</h3>
-      {hint && <span className="ml-auto text-[12px] text-gray-400">{hint}</span>}
+  <section id={`nfc-sec-${id}`} className="scroll-mt-4 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-[0_2px_14px_rgba(13,6,45,0.04)]">
+    <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-gradient-to-r from-[#FFF9F3] to-white px-5 py-4 sm:px-6">
+      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF4EA] text-[#E89B5A] ring-1 ring-[#E89B5A]/15"><Icon size={18} /></div>
+      <h3 className="text-[17px] font-semibold tracking-tight text-[#0D062D]">{title}</h3>
+      {hint && <span className="ml-auto rounded-full bg-[#F5F5F7] px-3 py-1 text-[12px] font-medium text-gray-500">{hint}</span>}
     </div>
-    {children}
+    <div className="p-5 sm:p-6">{children}</div>
   </section>
 );
 
 export const SubTitle = ({ children }: { children: React.ReactNode }) => (
-  <p className="mb-2 mt-6 text-[12px] font-semibold uppercase tracking-wider text-gray-400 first:mt-0">{children}</p>
+  <div className="mb-3 mt-8 flex items-center gap-3 first:mt-0">
+    <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#E89B5A]">{children}</p>
+    <span className="h-px flex-1 bg-gradient-to-r from-gray-200 to-transparent" />
+  </div>
 );
 
 export const FieldGrid = ({ children, cols = 3 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) => (
-  <dl className={`grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 ${cols === 3 ? 'xl:grid-cols-3' : cols === 4 ? 'xl:grid-cols-4' : ''}`}>{children}</dl>
+  <dl className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${cols === 3 ? 'xl:grid-cols-3' : cols === 4 ? 'xl:grid-cols-4' : ''}`}>{children}</dl>
 );
 
 /** Trường rỗng vẫn hiện "—" để người xem biết trường đó tồn tại nhưng chưa có dữ liệu */
@@ -131,9 +135,9 @@ export const Field = ({
 }: { label: string; value?: React.ReactNode; mono?: boolean; wide?: boolean }) => {
   const empty = !hasValue(value) || value === '—';
   return (
-    <div className={`min-w-0 ${wide ? 'sm:col-span-2 xl:col-span-3' : ''}`}>
-      <dt className="text-[12px] text-gray-400">{label}</dt>
-      <dd className={`mt-0.5 break-words text-[14px] ${empty ? 'text-gray-300' : 'font-medium text-[#0D062D]'} ${mono ? 'font-mono tracking-wide' : ''}`}>
+    <div className={`min-w-0 rounded-2xl bg-[#F9F9FB] px-4 py-3 ${wide ? 'sm:col-span-2 xl:col-span-3' : ''}`}>
+      <dt className="text-[11.5px] font-medium text-gray-400">{label}</dt>
+      <dd className={`mt-1 break-words text-[14px] leading-snug ${empty ? 'text-gray-300' : 'font-semibold text-[#0D062D]'} ${mono ? 'break-all font-mono text-[13px] tracking-wide' : ''}`}>
         {empty ? '—' : value}
       </dd>
     </div>
@@ -155,11 +159,11 @@ export const Chips = ({ items, empty = '—', bg, color }: { items: string[]; em
 
 export const TextBlock = ({ label, text }: { label: string; text?: React.ReactNode }) => (
   <div>
-    <p className="text-[12px] text-gray-400">{label}</p>
+    <p className="text-[11.5px] font-medium text-gray-400">{label}</p>
     {hasValue(text) ? (
-      <p className="mt-1 whitespace-pre-wrap break-words rounded-xl bg-[#F7F7FA] px-4 py-3 text-[14px] leading-relaxed text-gray-700">{text}</p>
+      <p className="mt-1.5 whitespace-pre-wrap break-words rounded-2xl bg-[#F9F9FB] px-4 py-3 text-[14px] leading-relaxed text-gray-700">{text}</p>
     ) : (
-      <p className="mt-0.5 text-[14px] text-gray-300">—</p>
+      <p className="mt-1 text-[14px] text-gray-300">—</p>
     )}
   </div>
 );
@@ -170,11 +174,11 @@ export const BilingualBlock = ({ label, value }: { label: string; value: Localiz
   if (!b) return <TextBlock label={label} text={toText(value)} />;
   return (
     <div>
-      <p className="text-[12px] text-gray-400">{label}</p>
-      <div className="mt-1 space-y-2">
+      <p className="text-[11.5px] font-medium text-gray-400">{label}</p>
+      <div className="mt-1.5 space-y-2">
         {([['VI', b.vi], ['EN', b.en]] as const).map(([k, t]) => (
-          <div key={k} className="flex gap-3 rounded-xl bg-[#F7F7FA] px-4 py-3">
-            <span className="mt-0.5 h-fit rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-gray-400">{k}</span>
+          <div key={k} className="flex gap-3 rounded-2xl bg-[#F9F9FB] px-4 py-3">
+            <span className="mt-0.5 h-fit rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-gray-400 ring-1 ring-gray-100">{k}</span>
             <p className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-gray-700">{t}</p>
           </div>
         ))}
@@ -184,11 +188,88 @@ export const BilingualBlock = ({ label, value }: { label: string; value: Localiz
 };
 
 export const Empty = ({ children }: { children: React.ReactNode }) => (
-  <p className="rounded-xl bg-[#F7F7FA] px-4 py-3 text-[13px] text-gray-500">{children}</p>
+  <div className="flex items-center gap-3 rounded-2xl border border-dashed border-gray-200 bg-[#FCFCFD] px-4 py-4 text-[13px] text-gray-500">
+    <Inbox size={18} className="shrink-0 text-gray-300" />
+    <p>{children}</p>
+  </div>
 );
 
 export const Notice = ({ tone = 'info', children }: { tone?: 'info' | 'warn'; children: React.ReactNode }) => (
-  <p className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${tone === 'warn' ? 'bg-[#FFF8E5] text-[#8A6A00]' : 'bg-[#F7F7FA] text-gray-600'}`}>{children}</p>
+  <div className={`flex items-start gap-3 rounded-2xl px-4 py-3 text-[13px] leading-relaxed ${tone === 'warn' ? 'bg-[#FFF8E5] text-[#8A6A00]' : 'bg-[#F4F4F8] text-gray-600'}`}>
+    {tone === 'warn' ? <TriangleAlert size={16} className="mt-0.5 shrink-0" /> : <Info size={16} className="mt-0.5 shrink-0 text-gray-400" />}
+    <p>{children}</p>
+  </div>
+);
+
+/* ---------------------------------------------------------- bảng dùng chung */
+
+export const TableShell = ({ children, minWidth = 560, maxHeight }: { children: React.ReactNode; minWidth?: number; maxHeight?: number }) => (
+  <div className="overflow-auto rounded-2xl border border-gray-100" style={maxHeight ? { maxHeight } : undefined}>
+    <table className="w-full text-left text-[13px]" style={{ minWidth }}>{children}</table>
+  </div>
+);
+
+export const THead = ({ cols }: { cols: string[] }) => (
+  <thead className="sticky top-0 z-[1] bg-[#FAFAFC] text-[11px] uppercase tracking-wider text-gray-400">
+    <tr>{cols.map((h) => <th key={h} className="whitespace-nowrap px-4 py-3 font-semibold">{h}</th>)}</tr>
+  </thead>
+);
+
+export const TBODY_CLS = 'divide-y divide-gray-100 [&>tr:hover]:bg-[#FFF9F3]';
+export const TD = 'px-4 py-3';
+
+/* ------------------------------------------------------- copy & mã dài (UID) */
+
+export const copyText = async (text: string, okMsg = 'Đã sao chép') => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(okMsg);
+  } catch {
+    toast.error('Không sao chép được');
+  }
+};
+
+export const CopyButton = ({ text, label = 'Sao chép', okMsg, className = '' }: { text: string; label?: string; okMsg?: string; className?: string }) => {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async (e) => {
+        e.stopPropagation();
+        await copyText(text, okMsg);
+        setDone(true);
+        setTimeout(() => setDone(false), 1500);
+      }}
+      className={`inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12px] font-semibold text-gray-600 ring-1 ring-gray-200 transition-colors hover:text-[#E89B5A] hover:ring-[#E89B5A]/50 ${className}`}
+    >
+      {done ? <Check size={13} className="text-[#00AC47]" /> : <Copy size={13} />} {done ? 'Đã chép' : label}
+    </button>
+  );
+};
+
+/**
+ * Hiển thị UID chip: chuỗi liền (copy được, giống app) và dạng nhóm byte cho dễ đọc.
+ * Chuỗi liền chính là dòng mã dài hiện trên màn NFC Reader của app khi chạm thẻ.
+ */
+export const CodeBlock = ({ code, compact = false }: { code: string; compact?: boolean }) => (
+  <div className="rounded-2xl border border-[#E89B5A]/25 bg-gradient-to-br from-[#FFF9F3] to-white p-4">
+    <div className="flex items-center justify-between gap-2">
+      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#E89B5A]">Mã thẻ · UID</p>
+      <CopyButton text={code} label="Sao chép" okMsg="Đã sao chép mã thẻ" />
+    </div>
+    <p className={`mt-2 select-all break-all font-mono font-semibold leading-snug tracking-[0.06em] text-[#0D062D] ${compact ? 'text-[15px]' : 'text-[18px] sm:text-[20px]'}`}>{code || '—'}</p>
+    {!compact && code && (
+      <p className="mt-1.5 break-words font-mono text-[11.5px] text-gray-400">{groupUid(code)} · {uidBytes(code)} byte</p>
+    )}
+  </div>
+);
+
+export const StatTile = ({ label, value, sub, icon: Icon }: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ElementType }) => (
+  <div className="min-w-0 rounded-2xl bg-[#F9F9FB] px-4 py-3">
+    <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-gray-400">{Icon && <Icon size={12} />}{label}</div>
+    <p className="mt-1 truncate text-[20px] font-semibold leading-none text-[#0D062D]">{value}</p>
+    {sub && <p className="mt-1 truncate text-[11.5px] text-gray-400">{sub}</p>}
+  </div>
 );
 
 export const Avatar = ({ src, name, size = 48 }: { src?: string | null; name?: string | null; size?: number }) => {

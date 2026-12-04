@@ -15,7 +15,7 @@ export const NfcCardStats = ({ stats }: { stats: ShelterNfcStats | null }) => {
   ];
 
   return (
-    <div className="mb-5 grid grid-cols-2 gap-3 sm:mb-6 lg:grid-cols-4 lg:gap-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
       {items.map(({ label, value, Icon, color, bg, hint }) => (
         <div key={label} title={hint}
           className="group flex items-center gap-3 rounded-[18px] border border-gray-100 bg-white p-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(0,0,0,0.07)] sm:p-4">

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Nfc, PawPrint, Stethoscope, User, ClipboardList, ScanLine, ListChecks, ExternalLink, MapPin, ShieldAlert,
   FileText, StickyNote, Handshake, CalendarClock, Syringe, QrCode, Mail, Phone, Tag as TagIcon,
+  Activity, Link2, Clock3, Cat, Dog,
 } from 'lucide-react';
 import {
   SCAN_OUTCOME_LABEL, ShelterNfcDetail, fmtDateTime, fmtDay, getNfcEventMeta, timeAgo,
@@ -15,12 +16,18 @@ import { getPetStatusMeta } from '@/constants/petStatus';
 import NfcStateBadge from './NfcStateBadge';
 import {
   APPLICATION_STATUS_STYLE, APPOINTMENT_STATUS_LABEL, Avatar, BilingualBlock, Chips, DOC_CATEGORY_LABEL, DOC_STATUS,
-  Empty, Field, FieldGrid, GENDER_LABEL, Gallery, HANDOVER_STATUS, LINK_GRANT_STATUS_LABEL, LINK_METHOD_LABEL, Notice,
+  CodeBlock, Empty, Field, FieldGrid, GENDER_LABEL, Gallery, StatTile, TableShell, THead, TBODY_CLS, HANDOVER_STATUS, LINK_GRANT_STATUS_LABEL, LINK_METHOD_LABEL, Notice,
   PROVIDER_LABEL, Pill, QR_TAG_STATUS_LABEL, ROLE_LABEL, STAFF_ROLE_LABEL, SIZE_LABEL, Section, SubTitle, TextBlock,
   VACCINATION_LABEL, VERIFICATION_LABEL, VERIFICATION_STYLE, fmtCoord, hasValue, mapsUrl, toList, toText, yesNo, yn,
 } from './NfcDetailParts';
 
 type Detail = ShelterNfcDetail;
+
+const SCAN_OUTCOME_STYLE: Record<string, { bg: string; color: string }> = {
+  pet: { bg: '#E8F9EE', color: '#00963D' },
+  brand: { bg: '#F4E8FF', color: '#7E22CE' },
+  empty: { bg: '#F1F1F4', color: '#6B6880' },
+};
 
 const imageUrls = (v: unknown): string[] => {
   if (!Array.isArray(v)) return typeof v === 'string' && v ? [v] : [];
@@ -38,13 +45,21 @@ export const CardSection = ({ d }: { d: Detail }) => {
   const by = c.linkedBy;
   return (
     <Section id="card" icon={Nfc} title="Thông tin thẻ NFC">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <CodeBlock code={c.code} />
+        <div className="grid grid-cols-3 gap-3 lg:grid-cols-1 xl:grid-cols-3">
+          <StatTile icon={Activity} label="Lượt quét" value={c.scanCount.toLocaleString('vi-VN')} />
+          <StatTile icon={Link2} label="Lần được gán" value={c.linkCount.toLocaleString('vi-VN')} />
+          <StatTile icon={Clock3} label="Quét gần nhất" value={c.lastScannedAt ? timeAgo(c.lastScannedAt) : 'Chưa quét'} />
+        </div>
+      </div>
+      <p className="mt-2 text-[12px] text-gray-400">Mã này trùng với dòng “UID” trên màn NFC Reader của app khi chạm thẻ.</p>
+
+      <SubTitle>Chi tiết thẻ</SubTitle>
       <FieldGrid>
-        <Field label="Mã thẻ" value={c.code} mono />
         <Field label="Trạng thái" value={<NfcStateBadge state={c.state} />} />
         <Field label="Loại chip" value={c.chipType} />
-        <Field label="Số lần quét" value={c.scanCount.toLocaleString('vi-VN')} />
-        <Field label="Quét gần nhất" value={c.lastScannedAt ? `${fmtDateTime(c.lastScannedAt)} (${timeAgo(c.lastScannedAt)})` : 'Chưa từng quét'} />
-        <Field label="Số lần được gán" value={c.linkCount.toLocaleString('vi-VN')} />
+        <Field label="Quét gần nhất lúc" value={c.lastScannedAt ? fmtDateTime(c.lastScannedAt) : 'Chưa từng quét'} />
         <Field label="Ngày gán cho pet hiện tại" value={fmtDateTime(c.linkedAt)} />
         <Field label="Thẻ được tạo trong hệ thống" value={fmtDateTime(c.createdAt)} />
         <Field label="Cập nhật lần cuối" value={fmtDateTime(c.updatedAt)} />
@@ -53,8 +68,8 @@ export const CardSection = ({ d }: { d: Detail }) => {
 
       <SubTitle>Người gán thẻ</SubTitle>
       {by ? (
-        <div className="flex items-center gap-4 rounded-2xl bg-[#F7F7FA] p-4">
-          <Avatar src={by.avatarUrl} name={by.name ?? by.email} />
+        <div className="flex items-center gap-4 rounded-2xl border border-gray-100 bg-[#FCFCFD] p-4">
+          <Avatar src={by.avatarUrl} name={by.name ?? by.email} size={52} />
           <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1 sm:grid-cols-2">
             <p className="truncate text-[15px] font-semibold text-[#0D062D]">{by.name ?? '—'}</p>
             <p className="text-[13px] text-gray-500">{by.shelterRole ? STAFF_ROLE_LABEL[by.shelterRole] ?? by.shelterRole : 'Không có vai trò trạm'}</p>
@@ -68,28 +83,24 @@ export const CardSection = ({ d }: { d: Detail }) => {
       {d.linkGrants.length === 0 ? (
         <Empty>Không có yêu cầu đồng ý nào giữa người gán và chủ pet này (thẻ có thể được gán cho pet của chính trạm).</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-gray-100">
-          <table className="w-full min-w-[640px] text-left text-[13px]">
-            <thead className="bg-[#F9FAFB] text-gray-500">
-              <tr>{['Cách xác thực', 'Trạng thái', 'Tạo lúc', 'Đồng ý lúc', 'Hết hạn', 'Số lần gán', 'Gán gần nhất'].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
+        <TableShell minWidth={640}>
+            <THead cols={['Cách xác thực', 'Trạng thái', 'Tạo lúc', 'Đồng ý lúc', 'Hết hạn', 'Số lần gán', 'Gán gần nhất']} />
+            <tbody className={TBODY_CLS}>
               {d.linkGrants.map((g, i) => (
                 <tr key={i}>
-                  <td className="px-3 py-2.5">{LINK_METHOD_LABEL[g.method] ?? g.method}</td>
-                  <td className="px-3 py-2.5">{LINK_GRANT_STATUS_LABEL[g.status] ?? g.status}</td>
-                  <td className="px-3 py-2.5">{fmtDateTime(g.createdAt)}</td>
-                  <td className="px-3 py-2.5">{fmtDateTime(g.approvedAt)}</td>
-                  <td className="px-3 py-2.5">{fmtDateTime(g.expiresAt)}</td>
-                  <td className="px-3 py-2.5">{g.linkCount}</td>
-                  <td className="px-3 py-2.5">{fmtDateTime(g.lastLinkedAt)}</td>
+                  <td className="px-4 py-3">{LINK_METHOD_LABEL[g.method] ?? g.method}</td>
+                  <td className="px-4 py-3">{LINK_GRANT_STATUS_LABEL[g.status] ?? g.status}</td>
+                  <td className="px-4 py-3">{fmtDateTime(g.createdAt)}</td>
+                  <td className="px-4 py-3">{fmtDateTime(g.approvedAt)}</td>
+                  <td className="px-4 py-3">{fmtDateTime(g.expiresAt)}</td>
+                  <td className="px-4 py-3">{g.linkCount}</td>
+                  <td className="px-4 py-3">{fmtDateTime(g.lastLinkedAt)}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </TableShell>
       )}
-      <p className="mt-4 text-[12px] text-gray-400">UID chip và token công khai của thẻ không được hiển thị để tránh bị sao chép.</p>
+      <p className="mt-4 text-[12px] text-gray-400">Token công khai và mã băm của thẻ không được hiển thị để tránh bị sao chép.</p>
     </Section>
   );
 };
@@ -128,6 +139,17 @@ export const PetSection = ({ d }: { d: Detail }) => {
 
   return (
     <Section id="pet" icon={PawPrint} title="Thông tin pet" hint={`Mã nội bộ: ${p.id}`}>
+      <div className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl bg-gradient-to-r from-[#FFF9F3] to-[#F9F9FB] p-4">
+        <Avatar src={photos[0]} name={p.name} size={64} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[18px] font-semibold text-[#0D062D]">{p.name}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-gray-500">
+            {/mèo|cat/i.test(toText(p.species)) ? <Cat size={14} /> : <Dog size={14} />}
+            {toText(p.species) || '—'} · {toText(p.breed) || '—'}
+          </p>
+        </div>
+        <Pill bg={st.bg} color={st.color}>{st.label}</Pill>
+      </div>
       <Gallery urls={photos} />
 
       <SubTitle>Nhận diện</SubTitle>
@@ -190,21 +212,19 @@ export const PetSection = ({ d }: { d: Detail }) => {
         <Field label="Liên kết QR" value={p.qrCodeUrl ? <a href={p.qrCodeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#E89B5A] hover:underline"><QrCode size={13} /> Mở ảnh QR</a> : null} />
       </FieldGrid>
       {(p.tags?.length ?? 0) > 0 && (
-        <div className="mt-3 overflow-x-auto rounded-xl border border-gray-100">
-          <table className="w-full min-w-[520px] text-left text-[13px]">
-            <thead className="bg-[#F9FAFB] text-gray-500"><tr>{['Mã tag QR', 'Trạng thái', 'Ngày gán', 'Số lần gán'].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-gray-100">
+        <div className="mt-3"><TableShell minWidth={520}>
+            <THead cols={['Mã tag QR', 'Trạng thái', 'Ngày gán', 'Số lần gán']} />
+            <tbody className={TBODY_CLS}>
               {p.tags!.map((t) => (
                 <tr key={t.id}>
-                  <td className="px-3 py-2.5 font-mono text-[12px]">{t.id}</td>
-                  <td className="px-3 py-2.5">{QR_TAG_STATUS_LABEL[t.status] ?? t.status}</td>
-                  <td className="px-3 py-2.5">{fmtDateTime(t.linkedAt)}</td>
-                  <td className="px-3 py-2.5">{t.linkCount}</td>
+                  <td className="px-4 py-3 font-mono text-[12px]">{t.id}</td>
+                  <td className="px-4 py-3">{QR_TAG_STATUS_LABEL[t.status] ?? t.status}</td>
+                  <td className="px-4 py-3">{fmtDateTime(t.linkedAt)}</td>
+                  <td className="px-4 py-3">{t.linkCount}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
+          </TableShell></div>
       )}
 
       {lost && (
@@ -243,7 +263,7 @@ export const PetSection = ({ d }: { d: Detail }) => {
       {(p.notes?.length ?? 0) === 0 ? <Empty>Chưa có ghi chú nội bộ.</Empty> : (
         <ul className="space-y-2">
           {p.notes!.map((n) => (
-            <li key={n.id} className="rounded-xl bg-[#F7F7FA] px-4 py-3">
+            <li key={n.id} className="rounded-xl bg-[#F9F9FB] px-4 py-3">
               <p className="whitespace-pre-wrap break-words text-[14px] text-gray-700">{n.content}</p>
               <p className="mt-1 text-[12px] text-gray-400">{n.author?.name ?? 'Không rõ'} · {fmtDateTime(n.createdAt)}</p>
             </li>
@@ -423,7 +443,7 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
           <div className="mb-4"><TextBlock label="Lý do nhận nuôi" text={a.adoptionReason} /></div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {ADOPTION_COMMITMENTS_LIST.map((c) => (
-              <li key={c.key} className="flex items-center justify-between gap-3 rounded-xl bg-[#F7F7FA] px-4 py-2.5 text-[13px]">
+              <li key={c.key} className="flex items-center justify-between gap-3 rounded-xl bg-[#F9F9FB] px-4 py-2.5 text-[13px]">
                 <span className="text-gray-600">{c.labelVi}</span>
                 <span className="font-semibold text-[#0D062D]">{yn(a.commitments?.[c.key])}</span>
               </li>
@@ -431,7 +451,7 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
             {Object.entries(a.commitments ?? {})
               .filter(([k]) => !ADOPTION_COMMITMENTS_LIST.some((c) => c.key === k))
               .map(([k, v]) => (
-                <li key={k} className="flex items-center justify-between gap-3 rounded-xl bg-[#F7F7FA] px-4 py-2.5 text-[13px]">
+                <li key={k} className="flex items-center justify-between gap-3 rounded-xl bg-[#F9F9FB] px-4 py-2.5 text-[13px]">
                   <span className="text-gray-600">{k}</span><span className="font-semibold text-[#0D062D]">{yn(String(v))}</span>
                 </li>
               ))}
@@ -537,7 +557,7 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
                 const t = NOTE_TYPE_OPTIONS.find((x) => x.value === n.type);
                 const role = n.author?.shelterRole ?? (n.author?.role === 'SHELTER' ? 'ADMIN' : null);
                 return (
-                  <li key={n.id} className="rounded-xl bg-[#F7F7FA] px-4 py-3">
+                  <li key={n.id} className="rounded-xl bg-[#F9F9FB] px-4 py-3">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                       <StickyNote size={13} className="text-gray-400" />
                       <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: t?.color ?? '#6B6880' }}>{t?.label ?? n.type}</span>
@@ -556,22 +576,20 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
       {!d.restricted && d.otherApplications.length > 0 && (
         <>
           <SubTitle>Các đơn khác cho pet này ({d.otherApplications.length})</SubTitle>
-          <div className="overflow-x-auto rounded-xl border border-gray-100">
-            <table className="w-full min-w-[560px] text-left text-[13px]">
-              <thead className="bg-[#F9FAFB] text-gray-500"><tr>{['Người nộp', 'SĐT', 'Trạng thái', 'Nguồn', 'Nộp lúc'].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr></thead>
-              <tbody className="divide-y divide-gray-100">
+          <TableShell minWidth={560}>
+              <THead cols={['Người nộp', 'SĐT', 'Trạng thái', 'Nguồn', 'Nộp lúc']} />
+              <tbody className={TBODY_CLS}>
                 {d.otherApplications.map((x) => (
                   <tr key={x.id}>
-                    <td className="px-3 py-2.5 font-medium text-[#0D062D]">{x.fullName}</td>
-                    <td className="px-3 py-2.5">{x.phone}</td>
-                    <td className="px-3 py-2.5"><Pill {...(APPLICATION_STATUS_STYLE[x.status] ?? {})}>{(APPLICATION_STATUS_LABEL as Record<string, string>)[x.status] ?? x.status}</Pill></td>
-                    <td className="px-3 py-2.5">{x.source === 'WEB' ? 'Web' : 'App'}</td>
-                    <td className="px-3 py-2.5">{fmtDateTime(x.createdAt)}</td>
+                    <td className="px-4 py-3 font-medium text-[#0D062D]">{x.fullName}</td>
+                    <td className="px-4 py-3">{x.phone}</td>
+                    <td className="px-4 py-3"><Pill {...(APPLICATION_STATUS_STYLE[x.status] ?? {})}>{(APPLICATION_STATUS_LABEL as Record<string, string>)[x.status] ?? x.status}</Pill></td>
+                    <td className="px-4 py-3">{x.source === 'WEB' ? 'Web' : 'App'}</td>
+                    <td className="px-4 py-3">{fmtDateTime(x.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+            </TableShell>
         </>
       )}
     </Section>
@@ -583,15 +601,14 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
 export const ScansSection = ({ d }: { d: Detail }) => (
   <Section id="scans" icon={ScanLine} title="Lịch sử quét" hint={`${d.scans.length} lượt gần nhất · tổng ${d.card.scanCount}`}>
     {d.scans.length === 0 ? <Empty>Thẻ chưa được quét lần nào.</Empty> : (
-      <div className="max-h-[420px] overflow-auto rounded-xl border border-gray-100">
-        <table className="w-full min-w-[520px] text-left text-[13px]">
-          <thead className="sticky top-0 bg-[#F9FAFB] text-gray-500"><tr>{['Thời gian', 'Kết quả', 'Vị trí quét'].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr></thead>
-          <tbody className="divide-y divide-gray-100">
+      <TableShell minWidth={520} maxHeight={420}>
+          <THead cols={['Thời gian', 'Kết quả', 'Vị trí quét']} />
+          <tbody className={TBODY_CLS}>
             {d.scans.map((s, i) => (
               <tr key={i}>
-                <td className="px-3 py-2.5">{fmtDateTime(s.createdAt)}</td>
-                <td className="px-3 py-2.5">{SCAN_OUTCOME_LABEL[s.outcome] ?? s.outcome}</td>
-                <td className="px-3 py-2.5">
+                <td className="px-4 py-3">{fmtDateTime(s.createdAt)}</td>
+                <td className="px-4 py-3"><Pill {...(SCAN_OUTCOME_STYLE[s.outcome] ?? {})}>{SCAN_OUTCOME_LABEL[s.outcome] ?? s.outcome}</Pill></td>
+                <td className="px-4 py-3">
                   {s.latitude != null && s.longitude != null
                     ? <a href={mapsUrl(s.latitude, s.longitude)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#E89B5A] hover:underline"><MapPin size={12} /> {fmtCoord(s.latitude, s.longitude)}</a>
                     : <span className="text-gray-300">Không chia sẻ vị trí</span>}
@@ -599,8 +616,7 @@ export const ScansSection = ({ d }: { d: Detail }) => (
               </tr>
             ))}
           </tbody>
-        </table>
-      </div>
+        </TableShell>
     )}
     <p className="mt-3 text-[12px] text-gray-400">Danh tính người quét không được lưu hiển thị để bảo vệ quyền riêng tư.</p>
   </Section>
@@ -609,17 +625,20 @@ export const ScansSection = ({ d }: { d: Detail }) => (
 export const EventsSection = ({ d }: { d: Detail }) => (
   <Section id="events" icon={ListChecks} title="Lịch sử thao tác" hint={`${d.events.length} sự kiện`}>
     {d.events.length === 0 ? <Empty>Chưa có thao tác nào được ghi lại.</Empty> : (
-      <ol className="relative space-y-4 border-l border-gray-200 pl-5">
+      <ol className="relative ml-2 space-y-3 border-l-2 border-gray-100 pl-6">
         {d.events.map((e, i) => {
           const m = getNfcEventMeta(e.type);
           const meta = e.meta && Object.keys(e.meta).length > 0 ? e.meta : null;
           return (
-            <li key={i} className="relative">
-              <span className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white" style={{ background: m.dot }} />
-              <p className="text-[14px] font-semibold" style={{ color: m.color }}>{m.label}</p>
-              <p className="text-[12px] text-gray-500">{e.actorName ?? 'Hệ thống / không rõ người thực hiện'} · {fmtDateTime(e.createdAt)}</p>
+            <li key={i} className="relative rounded-2xl bg-[#F9F9FB] px-4 py-3">
+              <span className="absolute -left-[33px] top-4 h-3 w-3 rounded-full ring-4 ring-white" style={{ background: m.dot }} />
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+                <p className="text-[14px] font-semibold" style={{ color: m.color }}>{m.label}</p>
+                <p className="text-[12px] text-gray-400">{fmtDateTime(e.createdAt)}</p>
+              </div>
+              <p className="text-[12.5px] text-gray-500">{e.actorName ?? 'Hệ thống / không rõ người thực hiện'}</p>
               {meta && (
-                <p className="mt-1 text-[12px] text-gray-400">
+                <p className="mt-1.5 break-words rounded-lg bg-white px-3 py-1.5 font-mono text-[11.5px] text-gray-500 ring-1 ring-gray-100">
                   {Object.entries(meta).map(([k, v]) => `${k}: ${toText(v)}`).join(' · ')}
                 </p>
               )}

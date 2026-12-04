@@ -147,14 +147,21 @@ export const NfcCardsPage = () => {
   return (
     <div className="w-full pb-24">
       {/* Header */}
-      <div className="mb-5 flex items-center gap-3 sm:mb-6">
-        <h2 className="truncate font-['Be_Vietnam_Pro',_sans-serif] text-[28px] font-semibold leading-tight tracking-tight text-[#0D062D] sm:text-[40px]">
-          Thẻ NFC
-        </h2>
-        <span className="hidden items-center gap-1.5 rounded-full bg-[#FFF4EA] px-3 py-1 text-[13px] font-semibold text-[#E89B5A] sm:inline-flex">
-          <Nfc size={14} /> {(stats?.total ?? 0).toLocaleString('vi-VN')} thẻ đã gán
-        </span>
-        {!permLoading && <span className="hidden sm:inline-flex"><NfcRoleBadge isRoot={perm.isRoot} level={perm.level} /></span>}
+      <div className="mb-6 flex items-start gap-3 sm:mb-7">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="truncate font-['Be_Vietnam_Pro',_sans-serif] text-[28px] font-semibold leading-tight tracking-tight text-[#0D062D] sm:text-[40px]">
+              Thẻ NFC
+            </h2>
+            <span className="hidden items-center gap-1.5 rounded-full bg-[#FFF4EA] px-3 py-1 text-[13px] font-semibold text-[#E89B5A] sm:inline-flex">
+              <Nfc size={14} /> {(stats?.total ?? 0).toLocaleString('vi-VN')} thẻ đã gán
+            </span>
+            {!permLoading && <span className="hidden sm:inline-flex"><NfcRoleBadge isRoot={perm.isRoot} level={perm.level} /></span>}
+          </div>
+          <p className="mt-1.5 max-w-[640px] text-[13px] leading-relaxed text-gray-500 sm:text-[14px]">
+            Mã thẻ chính là dãy <b className="font-semibold text-gray-700">UID</b> hiện trên màn NFC Reader của app khi chạm thẻ — dùng để đối chiếu thẻ vật lý với danh sách.
+          </p>
+        </div>
         <div className="flex-1" />
         <button type="button" aria-label="Thông báo" className="relative shrink-0 p-2 text-gray-400 lg:hidden">
           <Bell size={22} strokeWidth={1.8} />
@@ -169,14 +176,14 @@ export const NfcCardsPage = () => {
           <div className="lg:col-span-2 lg:row-start-2">
             <NfcScanChart data={stats?.scansByDay} total={stats?.scans7d ?? 0} />
           </div>
-          <div className="flex flex-col justify-between rounded-[18px] border border-gray-100 bg-gradient-to-br from-[#FFF9F3] to-white p-4 shadow-[0_2px_12px_rgba(0,0,0,0.04)] lg:col-start-3 lg:row-span-2 lg:row-start-1">
+          <div className="flex flex-col justify-between rounded-[22px] border border-[#E89B5A]/20 bg-gradient-to-br from-[#FFF4EA] via-[#FFF9F3] to-white p-5 shadow-[0_2px_14px_rgba(232,155,90,0.10)] lg:col-start-3 lg:row-span-2 lg:row-start-1">
             <div>
               <div className="mb-2 flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FFF4EA] text-[#E89B5A]"><Sparkles size={16} /></div>
                 <p className="text-[14px] font-semibold text-[#0D062D]">Thao tác nhanh</p>
               </div>
               <p className="text-[12px] leading-relaxed text-gray-500">
-                Chọn nhiều thẻ để vô hiệu hoá hàng loạt. Dùng phím <kbd className="rounded border px-1">/</kbd> để tìm kiếm và <kbd className="rounded border px-1">←</kbd> <kbd className="rounded border px-1">→</kbd> để chuyển thẻ.
+                Chọn nhiều thẻ để vô hiệu hoá hàng loạt. Dán mã UID vào ô tìm kiếm để tìm đúng thẻ. Phím <kbd className="rounded border bg-white px-1">/</kbd> để tìm kiếm, <kbd className="rounded border bg-white px-1">←</kbd> <kbd className="rounded border bg-white px-1">→</kbd> để chuyển thẻ.
               </p>
             </div>
             <div className="mt-4 flex gap-2">
@@ -233,11 +240,11 @@ export const NfcCardsPage = () => {
       {cards === null ? (
         <div className="space-y-3">{[0, 1, 2].map((i) => <div key={i} className="h-16 animate-pulse rounded-2xl bg-gray-100" />)}</div>
       ) : list.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gray-200 py-20 text-center">
+        <div className="rounded-[22px] border border-dashed border-gray-200 bg-white py-20 text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FFF4EA] text-[#E89B5A]"><Nfc size={26} /></div>
           <p className="font-medium text-gray-700">{debouncedSearch || state !== 'ALL' ? 'Không tìm thấy thẻ nào' : 'Chưa có thẻ NFC nào được gán'}</p>
           <p className="mt-1 text-sm text-gray-500">
-            {debouncedSearch || state !== 'ALL' ? 'Thử đổi từ khoá hoặc bộ lọc trạng thái.' : 'Thẻ được gán cho pet của trạm từ app PawLife.'}
+            {debouncedSearch || state !== 'ALL' ? 'Thử đổi từ khoá (tên pet hoặc mã UID) hoặc bộ lọc trạng thái.' : 'Thẻ được gán cho pet của trạm từ app PawLife.'}
           </p>
         </div>
       ) : (
@@ -250,14 +257,14 @@ export const NfcCardsPage = () => {
             selected={selectedIds} onToggle={toggleOne} onToggleAll={toggleAll}
           />
           {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between text-[14px] text-gray-600">
+            <div className="mt-5 flex items-center justify-between text-[14px] text-gray-600">
               <span>{total.toLocaleString('vi-VN')} thẻ</span>
-              <div className="flex items-center gap-2">
-                <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F7] disabled:opacity-40"><ChevronLeft size={16} /></button>
-                <span>Trang {page}/{totalPages}</span>
-                <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F7] disabled:opacity-40"><ChevronRight size={16} /></button>
+              <div className="flex items-center gap-2 rounded-full bg-white p-1 shadow-[0_2px_12px_rgba(0,0,0,0.05)] ring-1 ring-gray-100">
+                <button type="button" aria-label="Trang trước" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F7] hover:bg-gray-200 disabled:opacity-40"><ChevronLeft size={16} /></button>
+                <span className="px-2 font-medium text-[#0D062D]">Trang {page}/{totalPages}</span>
+                <button type="button" aria-label="Trang sau" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F7] hover:bg-gray-200 disabled:opacity-40"><ChevronRight size={16} /></button>
               </div>
             </div>
           )}

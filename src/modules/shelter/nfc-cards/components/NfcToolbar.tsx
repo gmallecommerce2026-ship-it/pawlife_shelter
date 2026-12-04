@@ -64,7 +64,7 @@ export const NfcToolbar = ({
             ref={inputRef}
             value={search}
             onChange={(e) => onSearch(e.target.value)}
-            placeholder="Tìm theo tên pet…"
+            placeholder="Tìm theo tên pet hoặc mã UID…"
             className={`${CONTROL} w-full pl-11 pr-16 placeholder:text-gray-400 focus:border-[#E89B5A]`}
           />
           {search ? (

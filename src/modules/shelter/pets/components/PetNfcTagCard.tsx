@@ -62,7 +62,7 @@ export const PetNfcTagCard = ({ petId }: { petId: string }) => {
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[14px] tracking-wider text-gray-700">{card.code}</span>
+            <span title={card.code} className="min-w-0 break-all font-mono text-[13px] font-semibold tracking-wide text-gray-700">{card.code}</span>
             <NfcStateBadge state={card.state} />
           </div>
           <p className="text-[12px] text-gray-500">
