@@ -247,19 +247,26 @@ export const NfcAssignButton: React.FC<{ application: AdoptionApplication }> = (
   const { canLink, loading } = useNfcPermission();
   const hasPet = !!application.pet?.id;
 
-  if (loading || !canLink) return null;
+  // Luôn hiện nút để người dùng thấy vị trí; nếu không có quyền thì khoá và ghi rõ lý do
+  if (loading) return null;
+  const locked = !canLink;
 
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        disabled={!hasPet}
-        title={hasPet ? undefined : 'Đơn này chưa có bé'}
+        disabled={!hasPet || locked}
+        title={locked ? 'Tài khoản chưa có quyền gán thẻ NFC' : hasPet ? undefined : 'Đơn này chưa có bé'}
         className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#FFF4EA] text-[14px] font-semibold text-[#B5651D] transition-colors hover:bg-[#FFE7CC] disabled:opacity-50"
       >
         <CreditCard size={17} /> Gán thẻ NFC
       </button>
+      {locked && (
+        <p className="mt-1.5 text-center text-[12px] text-gray-500">
+          Tài khoản chưa có quyền gán thẻ NFC. Liên hệ quản trị trạm để được cấp quyền.
+        </p>
+      )}
       {open &&
         createPortal(
           <NfcAssignModal application={application} onClose={() => setOpen(false)} />,
