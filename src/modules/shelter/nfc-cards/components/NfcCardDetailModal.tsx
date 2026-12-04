@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { toast } from 'react-hot-toast';
-import { AnimatePresence, MotionConfig, motion, useReducedMotion, type Variants } from 'framer-motion';
+import { MotionConfig, animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion';
 import {
   X, PawPrint, ScanLine, Link2Off, Loader2, User, Power, ChevronLeft, ChevronRight, Printer, Nfc,
   Stethoscope, ClipboardList, ListChecks, RefreshCw, ExternalLink, Lock, Copy, Check,
@@ -118,24 +118,15 @@ const fullOrigin = (): Origin => {
   const h = typeof window === 'undefined' ? 800 : window.innerHeight;
   return { left: 0, top: 0, w, h, hw: w, hh: h, r: 26 };
 };
-const FULL_ORIGIN: Origin = fullOrigin();
 
-/** Panel: mở = khung to dần từ đúng ô ra toàn khung (vị trí + kích thước); đóng = co ngược về ô vừa mở */
-const PANEL_V: Variants = {
-  closed: (o: Origin) => ({ left: o.left, top: o.top, width: o.w, height: o.h, borderRadius: o.r, transition: { duration: 0.42, ease: [0.64, 0, 0.78, 0] } }),
-  open: (o: Origin) => ({ left: 0, top: 0, width: o.hw, height: o.hh, borderRadius: 28, transition: { duration: 0.62, ease: EASE_OUT_EXPO } }),
-};
-/** Nội dung dựng sẵn ở kích thước đầy đủ rồi thu nhỏ ĐỀU (không méo) về cỡ ô -> phóng to cùng khung, không fade */
-const ZOOM_V: Variants = {
-  closed: (o: Origin) => ({ scale: Math.min(1, o.w / Math.max(1, o.hw)), transition: { duration: 0.42, ease: [0.64, 0, 0.78, 0] } }),
-  open: { scale: 1, transition: { duration: 0.62, ease: EASE_OUT_EXPO } },
-};
-const DIM_V: Variants = { closed: { opacity: 0 }, open: { opacity: 1 } };
-/** Đổi mục khi panel đang mở: trượt theo hướng của mục (trên/dưới trong dock) */
-const SWAP_V: Variants = {
-  enter: (d: number) => ({ opacity: 0, x: d * 40, scale: 0.975 }),
-  center: { opacity: 1, x: 0, scale: 1, transition: { duration: 0.44, ease: EASE_OUT_EXPO } },
-};
+/**
+ * MỘT tiến trình p (0 = đúng bằng ô, 1 = toàn khung) chạy bằng lò xo; hình dáng (clip-path), vị trí và độ
+ * phóng to của nội dung đều nội suy tuyến tính theo p nên luôn khớp nhau -> ô thật sự "phóng ra", không nháy.
+ * Lò xo gần tới hạn (không nảy): vào nhanh, hạ cánh mềm, quỹ đạo tự nhiên.
+ */
+const OPEN_SPRING = { type: 'spring' as const, stiffness: 250, damping: 31, mass: 0.9 };
+const CLOSE_SPRING = { type: 'spring' as const, stiffness: 320, damping: 37, mass: 0.9 };
+const PANEL_RADIUS = 28;
 
 /* -------------------------------------------------------------- ô bento */
 
@@ -221,9 +212,21 @@ export const NfcCardDetailModal = ({
   const [open, setOpen] = useState<SecId | null>(null);
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState({ h: 900, desktop: true });
-  const [origin, setOrigin] = useState<Origin>(FULL_ORIGIN);
-  const [dir, setDir] = useState(0);
   const reduceMotion = useReducedMotion();
+  const originRef = useRef<Origin>(fullOrigin());
+  const closingRef = useRef(false);
+  const progress = useMotionValue(0);
+  const clipPath = useTransform(progress, (v) => {
+    const o = originRef.current, k = 1 - v;
+    return `inset(${o.top * k}px ${(o.hw - o.left - o.w) * k}px ${(o.hh - o.top - o.h) * k}px ${o.left * k}px round ${o.r + (PANEL_RADIUS - o.r) * v}px)`;
+  });
+  const panelX = useTransform(progress, (v) => originRef.current.left * (1 - v));
+  const panelY = useTransform(progress, (v) => originRef.current.top * (1 - v));
+  const panelScale = useTransform(progress, (v) => {
+    const o = originRef.current;
+    const s0 = Math.min(1, Math.max(o.w / Math.max(1, o.hw), o.h / Math.max(1, o.hh)));
+    return s0 + (1 - s0) * v;
+  });
   const paneRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const tileRefs = useRef<Partial<Record<SecId, HTMLElement>>>({});
@@ -239,8 +242,8 @@ export const NfcCardDetailModal = ({
 
   // Đổi thẻ: bỏ dữ liệu cũ, đóng panel
   useEffect(() => {
-    setLoaded(null); setError(null); setConfirming(false); setOpen(null);
-  }, [cardId]);
+    setLoaded(null); setError(null); setConfirming(false); setOpen(null); closingRef.current = false; progress.set(0);
+  }, [cardId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { paneRef.current?.scrollTo({ top: 0 }); }, [open]);
 
   useEffect(() => {
@@ -252,7 +255,20 @@ export const NfcCardDetailModal = ({
     return () => { alive = false; };
   }, [cardId, card?.state, card?.scanCount, card?.linkedAt, reloadKey]);
 
-  const closePanel = () => setOpen(null);
+  const closePanel = () => {
+    if (!open || closingRef.current) return;
+    closingRef.current = true;
+    if (reduceMotion) { progress.set(0); setOpen(null); closingRef.current = false; return; }
+    animate(progress, 0, CLOSE_SPRING).then(() => { setOpen(null); closingRef.current = false; });
+  };
+  // Mở: chạy lò xo 0 -> 1 ngay khi panel được vẽ ở đúng hình dáng của ô
+  const isOpen = !!open;
+  useEffect(() => {
+    if (!isOpen || closingRef.current) return;
+    if (reduceMotion) { progress.set(1); return; }
+    const c = animate(progress, 1, OPEN_SPRING);
+    return () => c.stop();
+  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reg = (id: SecId, el: HTMLElement | null) => { if (el) tileRefs.current[id] = el; else delete tileRefs.current[id]; };
 
@@ -271,8 +287,9 @@ export const NfcCardDetailModal = ({
 
   /** Mở / đổi mục: ghi lại ô gốc (để bung ra & co về đúng ô) và hướng trượt khi đang đổi mục */
   const openTab = (id: SecId) => {
-    setOrigin(measure(id));
-    setDir(open && open !== id ? Math.sign(SECTIONS.findIndex((x) => x.id === id) - SECTIONS.findIndex((x) => x.id === open)) : 0);
+    if (closingRef.current) return;
+    originRef.current = measure(id);
+    if (!open) progress.set(0);
     setOpen(id);
   };
 
@@ -500,60 +517,51 @@ export const NfcCardDetailModal = ({
   const openMeta = SECTIONS.find((x) => x.id === open);
   const oa = accentOf(open ?? 'card');
   const OpenIcon = openMeta?.icon ?? Nfc;
-  const panel = (
-    <AnimatePresence custom={origin}>
-      {open && (
+  const panel = open ? (
+    <div className="fixed inset-0 z-[110] lg:absolute lg:inset-0 lg:z-20">
+      {/* lớp tối nhẹ phía sau: các ô còn lại lùi ra khi một ô bung */}
+      <motion.div aria-hidden style={{ opacity: progress }} className="absolute inset-0 bg-[#0D062D]/25 lg:rounded-[28px]" />
+
+      {/* khung: hình dáng nội suy từ ô -> toàn khung (clip-path, chạy bằng GPU, không đo lại layout) */}
+      <motion.div style={{ clipPath }} className="absolute inset-0 bg-white">
+        {/* nội dung dựng sẵn ở kích thước đầy đủ, thu nhỏ ĐỀU (không méo) theo p rồi phóng to cùng khung */}
         <motion.div
-          key="host" custom={origin} initial="closed" animate="open" exit="closed"
-          className="fixed inset-0 z-[110] lg:absolute lg:inset-0 lg:z-20"
+          style={{ x: panelX, y: panelY, scale: panelScale, transformOrigin: '0 0' }}
+          className="flex h-full w-full flex-col will-change-transform"
         >
-          {/* lớp tối nhẹ phía sau: các ô còn lại lùi ra khi một ô bung */}
-          <motion.div aria-hidden variants={DIM_V} className="absolute inset-0 bg-[#0D062D]/25 lg:rounded-[28px] lg:backdrop-blur-[2px]" />
+          {/* header: tên mục + nút đóng (muốn xem khối khác thì đóng lại rồi chọn khối khác) */}
+          <div className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-100 bg-white px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5">
+            <div className="flex min-w-0 shrink-0 items-center gap-2.5 pl-1">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: oa.bg, color: oa.fg }}><OpenIcon size={17} /></span>
+              <span className="truncate text-[15px] font-semibold text-[#0D062D]">{openMeta?.label}</span>
+            </div>
+            <div className="min-w-0 flex-1" />
+            <button type="button" onClick={closePanel} aria-label="Thu nhỏ / đóng chi tiết" title="Thu nhỏ" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100"><X size={16} /></button>
+          </div>
 
-          <motion.div
-            variants={PANEL_V} custom={origin}
-            className="absolute overflow-hidden bg-white will-change-[width,height,left,top] lg:shadow-[0_30px_80px_rgba(13,6,45,0.28)]"
-          >
-            <motion.div variants={ZOOM_V} custom={origin} style={{ width: origin.hw, height: origin.hh, transformOrigin: '0 0' }} className="relative flex flex-col">
-              {/* header: tên mục + nút đóng (muốn xem khối khác thì đóng lại rồi chọn khối khác) */}
-              <div className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-100 bg-white px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5">
-                <motion.div
-                  key={open} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, ease: EASE_OUT_EXPO, delay: 0.1 }}
-                  className="flex min-w-0 shrink-0 items-center gap-2.5 pl-1"
-                >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: oa.bg, color: oa.fg }}><OpenIcon size={17} /></span>
-                  <span className="truncate text-[15px] font-semibold text-[#0D062D]">{openMeta?.label}</span>
-                </motion.div>
-
-                <div className="min-w-0 flex-1" />
-                <button type="button" onClick={closePanel} aria-label="Đóng chi tiết" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100"><X size={16} /></button>
+          <div ref={paneRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#F5F5F7] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" aria-label={openMeta?.label}>
+            {error && !detail && (
+              <div className="flex items-center justify-between rounded-2xl bg-red-50 px-4 py-3 text-[14px] text-red-600">
+                <span>{error}</span>
+                <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="font-semibold underline">Thử lại</button>
               </div>
-
-              <div ref={paneRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#F5F5F7] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]" aria-label={openMeta?.label}>
-                {error && !detail && (
-                  <div className="flex items-center justify-between rounded-2xl bg-red-50 px-4 py-3 text-[14px] text-red-600">
-                    <span>{error}</span>
-                    <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="font-semibold underline">Thử lại</button>
+            )}
+            {!detail && !error && <div className="h-72 animate-pulse rounded-[22px] bg-white" />}
+            {detail && (
+              <div key={open} className="space-y-4">
+                {restricted && open !== 'card' && (
+                  <div className="rounded-2xl bg-[#FFF8E5] px-4 py-3 text-[13px] leading-relaxed text-[#8A6A00]">
+                    Thẻ gắn với pet của khách hàng. Shelter chỉ xem được thông tin thẻ và lịch sử của thẻ.
                   </div>
                 )}
-                {!detail && !error && <div className="h-72 animate-pulse rounded-[22px] bg-white" />}
-                {detail && (
-                  <motion.div key={open} custom={dir} variants={SWAP_V} initial="enter" animate="center" className="space-y-4">
-                    {restricted && open !== 'card' && (
-                      <div className="rounded-2xl bg-[#FFF8E5] px-4 py-3 text-[13px] leading-relaxed text-[#8A6A00]">
-                        Thẻ gắn với pet của khách hàng. Shelter chỉ xem được thông tin thẻ và lịch sử của thẻ.
-                      </div>
-                    )}
-                    {renderSection(open, detail)}
-                  </motion.div>
-                )}
+                {renderSection(open, detail)}
               </div>
-            </motion.div>
-          </motion.div>
+            )}
+          </div>
         </motion.div>
-      )}
-    </AnimatePresence>
-  );
+      </motion.div>
+    </div>
+  ) : null;
 
   return createPortal(
     <MotionConfig reducedMotion="user">

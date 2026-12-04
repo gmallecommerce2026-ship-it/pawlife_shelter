@@ -144,23 +144,18 @@ export const Section = ({
   const a = accentOf(id);
   return (
     <motion.section
-      id={`nfc-sec-${id}`} variants={SECTION_V} initial="hidden" animate="show"
+      id={`nfc-sec-${id}`} variants={SECTION_V} initial={false} animate="show"
       style={{ '--nfc-accent': a.fg, '--nfc-accent-bg': a.bg } as React.CSSProperties}
       className="scroll-mt-4 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-[0_2px_14px_rgba(13,6,45,0.04)]"
     >
       <div className="relative flex flex-wrap items-center gap-3 overflow-hidden border-b border-gray-100 px-5 py-4 sm:px-6" style={{ background: `linear-gradient(100deg, ${a.bg} 0%, #fff 70%)` }}>
         <motion.div
-          initial={{ scale: 0.4, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }}
+          initial={false} animate={{ scale: 1, rotate: 0, opacity: 1 }}
           transition={{ type: 'spring', stiffness: 380, damping: 16, delay: 0.2 }}
           className="flex h-10 w-10 items-center justify-center rounded-2xl ring-1 ring-black/5" style={{ background: '#fff', color: a.fg, boxShadow: `0 6px 16px ${a.glow}` }}
         ><Icon size={18} /></motion.div>
         <h3 className="text-[17px] font-semibold tracking-tight text-[#0D062D]">{title}</h3>
         {hint && <span className="ml-auto rounded-full bg-white/80 px-3 py-1 text-[12px] font-medium text-gray-500 ring-1 ring-black/5">{hint}</span>}
-        {/* vệt sáng quét qua tiêu đề mỗi lần tab mở */}
-        <motion.span
-          aria-hidden initial={{ x: '-120%', opacity: 0.9 }} animate={{ x: '320%', opacity: 0 }} transition={{ duration: 1.1, ease: 'easeOut', delay: 0.25 }}
-          className="pointer-events-none absolute inset-y-0 left-0 w-1/4 -skew-x-12" style={{ background: `linear-gradient(90deg, transparent, ${a.glow}, transparent)` }}
-        />
       </div>
       <div className="p-5 sm:p-6">{children}</div>
     </motion.section>
@@ -352,7 +347,7 @@ export const Gallery = ({ urls, emptyLabel = 'Chưa có ảnh' }: { urls: string
           <button key={`${u}-${i}`} type="button" onClick={() => setOpen(i)}
             className="group relative aspect-square overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={u} alt={`Ảnh ${i + 1}`} loading="lazy" className="h-full w-full object-cover transition-transform group-hover:scale-105" />
+            <img src={u} alt={`Ảnh ${i + 1}`} loading="eager" decoding="async" className="h-full w-full object-cover transition-transform group-hover:scale-105" />
           </button>
         ))}
       </div>
