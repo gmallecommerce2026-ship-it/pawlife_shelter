@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { motion, type Variants } from 'framer-motion';
 import { X, ChevronLeft, ChevronRight, ImageOff, Copy, Check, Info, TriangleAlert, Inbox } from 'lucide-react';
 import { Localized, groupUid, uidBytes } from '@/types/nfcCard';
 
@@ -103,30 +104,78 @@ export const ROLE_LABEL: Record<string, string> = { USER: 'Khách hàng', SHELTE
 export const STAFF_ROLE_LABEL: Record<string, string> = { ADMIN: 'Quản trị trạm', MEMBER: 'Thành viên', VOLUNTEER: 'Tình nguyện viên', VETERINARIAN: 'Bác sĩ thú y' };
 export const QR_TAG_STATUS_LABEL: Record<string, string> = { ACTIVE: 'Đang dùng', LOST: 'Báo mất', INACTIVE: 'Chưa kích hoạt' };
 
+/* ------------------------------------------------------------ accent theo tab */
+
+/**
+ * Mỗi tab 1 tông màu riêng nhưng cùng "độ sáng" — dùng chung cho ô bento, dock, panel và Section
+ * nên khi ô phóng ra thành tab, màu của ô lan sang cả panel (thống nhất mà vẫn dễ phân biệt).
+ */
+export type TabAccent = { fg: string; bg: string; glow: string };
+export const TAB_ACCENT: Record<string, TabAccent> = {
+  card: { fg: '#E89B5A', bg: '#FFF4EA', glow: 'rgba(232,155,90,0.34)' },
+  pet: { fg: '#F0A862', bg: '#FFF1E2', glow: 'rgba(240,168,98,0.38)' },
+  medical: { fg: '#0E9F6E', bg: '#E6F7EF', glow: 'rgba(14,159,110,0.26)' },
+  owner: { fg: '#2F7DE1', bg: '#E8F1FD', glow: 'rgba(47,125,225,0.26)' },
+  application: { fg: '#8B5CF6', bg: '#F0EAFE', glow: 'rgba(139,92,246,0.28)' },
+  scans: { fg: '#4F6BED', bg: '#E9EDFE', glow: 'rgba(79,107,237,0.26)' },
+  events: { fg: '#64748B', bg: '#EDF0F4', glow: 'rgba(100,116,139,0.26)' },
+};
+export const accentOf = (id: string): TabAccent => TAB_ACCENT[id] ?? TAB_ACCENT.card;
+
+/** Easing "bung" dùng chung: nhanh lúc đầu, lướt êm lúc cuối */
+export const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
+/* Nội dung panel hiện dần theo tầng: Section -> từng khối FieldGrid -> từng Field */
+const SECTION_V: Variants = {
+  hidden: { opacity: 0, y: 22, scale: 0.985 },
+  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: EASE_OUT_EXPO, delay: 0.14, delayChildren: 0.24, staggerChildren: 0.06 } },
+};
+const GRID_V: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.022 } } };
+const FIELD_V: Variants = {
+  hidden: { opacity: 0, y: 10, scale: 0.97 },
+  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.34, ease: EASE_OUT_EXPO } },
+};
+
 /* ------------------------------------------------------------------ primitives */
 
 export const Section = ({
   id, icon: Icon, title, hint, children,
-}: { id: string; icon: React.ElementType; title: string; hint?: React.ReactNode; children: React.ReactNode }) => (
-  <section id={`nfc-sec-${id}`} className="scroll-mt-4 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-[0_2px_14px_rgba(13,6,45,0.04)]">
-    <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 bg-gradient-to-r from-[#FFF9F3] to-white px-5 py-4 sm:px-6">
-      <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFF4EA] text-[#E89B5A] ring-1 ring-[#E89B5A]/15"><Icon size={18} /></div>
-      <h3 className="text-[17px] font-semibold tracking-tight text-[#0D062D]">{title}</h3>
-      {hint && <span className="ml-auto rounded-full bg-[#F5F5F7] px-3 py-1 text-[12px] font-medium text-gray-500">{hint}</span>}
-    </div>
-    <div className="p-5 sm:p-6">{children}</div>
-  </section>
-);
+}: { id: string; icon: React.ElementType; title: string; hint?: React.ReactNode; children: React.ReactNode }) => {
+  const a = accentOf(id);
+  return (
+    <motion.section
+      id={`nfc-sec-${id}`} variants={SECTION_V} initial="hidden" animate="show"
+      style={{ '--nfc-accent': a.fg, '--nfc-accent-bg': a.bg } as React.CSSProperties}
+      className="scroll-mt-4 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-[0_2px_14px_rgba(13,6,45,0.04)]"
+    >
+      <div className="relative flex flex-wrap items-center gap-3 overflow-hidden border-b border-gray-100 px-5 py-4 sm:px-6" style={{ background: `linear-gradient(100deg, ${a.bg} 0%, #fff 70%)` }}>
+        <motion.div
+          initial={{ scale: 0.4, rotate: -30, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 16, delay: 0.2 }}
+          className="flex h-10 w-10 items-center justify-center rounded-2xl ring-1 ring-black/5" style={{ background: '#fff', color: a.fg, boxShadow: `0 6px 16px ${a.glow}` }}
+        ><Icon size={18} /></motion.div>
+        <h3 className="text-[17px] font-semibold tracking-tight text-[#0D062D]">{title}</h3>
+        {hint && <span className="ml-auto rounded-full bg-white/80 px-3 py-1 text-[12px] font-medium text-gray-500 ring-1 ring-black/5">{hint}</span>}
+        {/* vệt sáng quét qua tiêu đề mỗi lần tab mở */}
+        <motion.span
+          aria-hidden initial={{ x: '-120%', opacity: 0.9 }} animate={{ x: '320%', opacity: 0 }} transition={{ duration: 1.1, ease: 'easeOut', delay: 0.25 }}
+          className="pointer-events-none absolute inset-y-0 left-0 w-1/4 -skew-x-12" style={{ background: `linear-gradient(90deg, transparent, ${a.glow}, transparent)` }}
+        />
+      </div>
+      <div className="p-5 sm:p-6">{children}</div>
+    </motion.section>
+  );
+};
 
 export const SubTitle = ({ children }: { children: React.ReactNode }) => (
   <div className="mb-3 mt-8 flex items-center gap-3 first:mt-0">
-    <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#E89B5A]">{children}</p>
+    <p className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[color:var(--nfc-accent,#E89B5A)]">{children}</p>
     <span className="h-px flex-1 bg-gradient-to-r from-gray-200 to-transparent" />
   </div>
 );
 
 export const FieldGrid = ({ children, cols = 3 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) => (
-  <dl className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${cols === 3 ? 'xl:grid-cols-3' : cols === 4 ? 'xl:grid-cols-4' : ''}`}>{children}</dl>
+  <motion.dl variants={GRID_V} className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${cols === 3 ? 'xl:grid-cols-3' : cols === 4 ? 'xl:grid-cols-4' : ''}`}>{children}</motion.dl>
 );
 
 /** Trường rỗng vẫn hiện "—" để người xem biết trường đó tồn tại nhưng chưa có dữ liệu */
@@ -135,12 +184,12 @@ export const Field = ({
 }: { label: string; value?: React.ReactNode; mono?: boolean; wide?: boolean }) => {
   const empty = !hasValue(value) || value === '—';
   return (
-    <div className={`min-w-0 rounded-2xl bg-[#F9F9FB] px-4 py-3 ${wide ? 'sm:col-span-2 xl:col-span-3' : ''}`}>
+    <motion.div variants={FIELD_V} className={`min-w-0 rounded-2xl bg-[#F9F9FB] px-4 py-3 ${wide ? 'sm:col-span-2 xl:col-span-3' : ''}`}>
       <dt className="text-[11.5px] font-medium text-gray-400">{label}</dt>
       <dd className={`mt-1 break-words text-[14px] leading-snug ${empty ? 'text-gray-300' : 'font-semibold text-[#0D062D]'} ${mono ? 'break-all font-mono text-[13px] tracking-wide' : ''}`}>
         {empty ? '—' : value}
       </dd>
-    </div>
+    </motion.div>
   );
 };
 
@@ -265,11 +314,11 @@ export const CodeBlock = ({ code, compact = false }: { code: string; compact?: b
 );
 
 export const StatTile = ({ label, value, sub, icon: Icon }: { label: string; value: React.ReactNode; sub?: React.ReactNode; icon?: React.ElementType }) => (
-  <div className="min-w-0 rounded-2xl bg-[#F9F9FB] px-4 py-3">
+  <motion.div variants={FIELD_V} className="min-w-0 rounded-2xl bg-[#F9F9FB] px-4 py-3">
     <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-gray-400">{Icon && <Icon size={12} />}{label}</div>
     <p className="mt-1 truncate text-[20px] font-semibold leading-none text-[#0D062D]">{value}</p>
     {sub && <p className="mt-1 truncate text-[11.5px] text-gray-400">{sub}</p>}
-  </div>
+  </motion.div>
 );
 
 export const Avatar = ({ src, name, size = 48 }: { src?: string | null; name?: string | null; size?: number }) => {
