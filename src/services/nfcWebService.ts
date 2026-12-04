@@ -106,9 +106,21 @@ export const describeNfcError = (err: any, fallback: string): string => {
     case WEB_NFC_ERR.CANCELLED:
       return '';
     default:
-      if (err?.response?.data?.i18n?.key === 'error.nfc_tag_not_found') {
-        return 'Thẻ này không thuộc hệ thống PawLife.';
+      switch (err?.response?.data?.i18n?.key) {
+        case 'error.nfc_tag_not_found':
+          return 'Thẻ này không thuộc hệ thống PawLife.';
+        // Bé thuộc trạm khác với trạm mà quyền gán thẻ của bạn được cấp
+        case 'error.nfc_perm_out_of_scope':
+          return 'Bé này thuộc trạm khác. Quyền gán thẻ của bạn chỉ áp dụng cho trạm đã được cấp.';
+        // Bé thuộc khách hàng: cần grant đã được chủ bé đồng ý
+        case 'error.pet_unauthorized':
+          return 'Bạn không có quyền gán thẻ cho bé này. Bé thuộc khách hàng: cần chủ bé đồng ý trước khi gán thẻ.';
+        case 'error.qr_in_use':
+          return 'Thẻ này đã gắn với bé khác. Hãy gỡ thẻ khỏi bé cũ trước.';
+        case 'error.qr_limit_reached':
+          return 'Thẻ này đã đạt giới hạn số lần gán.';
+        default:
+          return apiErrorMessage(err, fallback);
       }
-      return apiErrorMessage(err, fallback);
   }
 };
