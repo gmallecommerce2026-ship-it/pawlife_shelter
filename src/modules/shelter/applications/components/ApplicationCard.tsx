@@ -19,6 +19,7 @@ import {
   X,
   File,
   ChevronRight,
+  CreditCard,
 } from 'lucide-react';
 import { AdoptionApplication } from '@/types/application';
 import { useTagColorStore } from '@/stores/useTagColorStore';
@@ -95,6 +96,8 @@ interface ApplicationCardContentProps {
   onOpenDetail: (app: AdoptionApplication) => void;
   onRemove: (app: AdoptionApplication) => void;
   onOpenDocuments: (app: AdoptionApplication) => void;
+  /** Có khi người dùng được quyền gán thẻ NFC */
+  onAssignNfc?: (app: AdoptionApplication) => void;
 }
 
 export const ApplicationCardContent: React.FC<ApplicationCardContentProps> = ({
@@ -103,6 +106,7 @@ export const ApplicationCardContent: React.FC<ApplicationCardContentProps> = ({
   onOpenDetail,
   onRemove,
   onOpenDocuments,
+  onAssignNfc,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuCoords, setMenuCoords] = useState({ top: 0, left: 0 });
@@ -192,6 +196,7 @@ export const ApplicationCardContent: React.FC<ApplicationCardContentProps> = ({
         break;
       }
       case 'allDocuments': onOpenDocuments(application); break;
+      case 'assignNfc': onAssignNfc?.(application); break;
       case 'viewApplication': onOpenDetail(application); break;
       case 'flagApplicant': setIsFlagOpen(true); break;
       case 'removeTicket': onRemove(application); break;
@@ -207,6 +212,9 @@ export const ApplicationCardContent: React.FC<ApplicationCardContentProps> = ({
     { key: 'applicantProfile', label: 'Hồ sơ người nhận nuôi', Icon: User },
     { key: 'viewApplication', label: 'Xem đơn đăng ký', Icon: FileText },
     { key: 'allDocuments', label: 'Tất cả tài liệu', Icon: Folder },
+    ...(onAssignNfc && application.pet?.id
+      ? [{ key: 'assignNfc', label: 'Gán thẻ NFC', Icon: CreditCard }]
+      : []),
     ...(isAdmin
       ? [{ key: 'flagApplicant', label: flag ? 'Sửa / gỡ đánh dấu' : 'Đánh dấu hành vi xấu', Icon: AlertTriangle, danger: true }]
       : []),
@@ -497,6 +505,7 @@ interface ApplicationCardProps {
   onRemove: (app: AdoptionApplication) => void;
   onOpenDocuments: (app: AdoptionApplication) => void;
   onOpenQuickView: (app: AdoptionApplication) => void;
+  onAssignNfc?: (app: AdoptionApplication) => void;
 }
 
 export const ApplicationCard: React.FC<ApplicationCardProps> = ({
@@ -508,6 +517,7 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
   onCardClick,
   onRemove,
   onOpenDocuments,
+  onAssignNfc,
 }) => {
   // Đơn đã từ chối của bé đã có người nhận nuôi: khoá, không cho kéo đi
   const isLocked = application.status === 'CLOSED' && application.pet?.status === 'ADOPTED';
@@ -592,6 +602,7 @@ export const ApplicationCard: React.FC<ApplicationCardProps> = ({
           onOpenDetail={onOpenDetail}
           onRemove={onRemove}
           onOpenDocuments={onOpenDocuments}
+          onAssignNfc={onAssignNfc}
         />
       </motion.div>
       {hoverRect && !isDragging && <ApplicationHoverCard application={application} rect={hoverRect} />}

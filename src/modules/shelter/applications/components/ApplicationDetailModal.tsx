@@ -6,6 +6,7 @@ import React from 'react';
 import { X, Download, Calendar, Clock, Check } from 'lucide-react';
 import { AdoptionApplication, COMMITMENTS_CONFIG } from '@/types/application';
 import { downloadApplicationPdf } from '@/utils/exportApplicationPdf';
+import { NfcAssignButton } from './NfcAssignModal';
 import {
   translateAdoptFor,
   translateHousing,
@@ -212,6 +213,11 @@ export const ApplicationDetailModal: React.FC<ApplicationDetailModalProps> = ({
               })}
             </div>
           </SectionCard>
+        </div>
+
+        {/* Footer: gán thẻ NFC cho bé của đơn (ẩn nếu tài khoản không có quyền gán thẻ) */}
+        <div className="shrink-0 border-t border-gray-100 bg-white px-4 py-3 sm:px-5">
+          <NfcAssignButton application={application} />
         </div>
       </div>
     </div>

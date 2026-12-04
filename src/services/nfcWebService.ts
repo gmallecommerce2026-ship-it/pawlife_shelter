@@ -38,7 +38,10 @@ export const isWebNfcSupported = (): boolean =>
   typeof window !== 'undefined' && window.isSecureContext && 'NDEFReader' in window;
 
 /** "04:a3:b2..." -> "04A3B2..." (đúng với BE normalizeUid) */
-const normalizeUid = (raw: string) => (raw ?? '').replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+export const normalizeUid = (raw: string) => (raw ?? '').replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+
+/** Khớp luật BE normalizeUid: 8–20 ký tự hex, số chẵn (UID NTAG 7 byte = 14 ký tự) */
+export const isValidNfcUid = (uid: string) => uid.length >= 8 && uid.length <= 20 && uid.length % 2 === 0;
 
 /**
  * Chờ người dùng chạm thẻ rồi trả UID. Hủy bằng AbortSignal (đóng modal / bấm Hủy).

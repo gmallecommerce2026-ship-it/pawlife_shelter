@@ -31,6 +31,8 @@ import {
 import { ApplicationColumn } from './components/ApplicationColumn';
 import { ApplicationCardContent } from './components/ApplicationCard';
 import { ApplicationDetailModal } from './components/ApplicationDetailModal';
+import { NfcAssignModal } from './components/NfcAssignModal';
+import { useNfcPermission } from '@/hooks/useNfcPermission';
 import { ApplicationFilterBar } from './components/ApplicationFilterBar';
 import { ApplicantProfileModal } from '@/components/ApplicantProfileModal';
 import { AllDocumentsModal } from './components/AllDocumentsModal';
@@ -296,6 +298,8 @@ export const ApplicationKanbanBoard: React.FC = () => {
   const [interviewApp, setInterviewApp] = useState<AdoptionApplication | null>(null);
   const [needInfoApp, setNeedInfoApp] = useState<AdoptionApplication | null>(null);
   const [pendingApp, setPendingApp] = useState<AdoptionApplication | null>(null);
+  const [nfcApp, setNfcApp] = useState<AdoptionApplication | null>(null);
+  const { canLink: canAssignNfc } = useNfcPermission();
   const [handoverApp, setHandoverApp] = useState<AdoptionApplication | null>(null);
   const [completeApp, setCompleteApp] = useState<AdoptionApplication | null>(null);
   const [completedActionApp, setCompletedActionApp] = useState<AdoptionApplication | null>(null);
@@ -860,6 +864,7 @@ export const ApplicationKanbanBoard: React.FC = () => {
                     onRemove={(app) => { if (isAdmin) setDeleteAppTarget(app); }}
                     onOpenDocuments={(app) => { markViewed(app.id); setDocumentsApp(app); }}
                     onOpenQuickView={(app) => { markViewed(app.id); setQuickViewApp(app); }}
+                    onAssignNfc={canAssignNfc ? (app) => { markViewed(app.id); setNfcApp(app); } : undefined}
                   />
                 </div>
               ))}
@@ -1005,6 +1010,12 @@ export const ApplicationKanbanBoard: React.FC = () => {
             setPendingApp(null);
           }}
           onReplacePet={setReplacePetApp}
+        />
+      )}
+      {nfcApp && (
+        <NfcAssignModal
+          application={nfcApp}
+          onClose={() => { setNfcApp(null); fetchApplications(); }}
         />
       )}
       {quickViewApp && (

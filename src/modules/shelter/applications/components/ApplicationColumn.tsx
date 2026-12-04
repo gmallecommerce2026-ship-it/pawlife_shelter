@@ -20,6 +20,7 @@ interface ApplicationColumnProps {
   onRemove: (app: AdoptionApplication) => void;
   onOpenDocuments: (app: AdoptionApplication) => void;
   onOpenQuickView: (app: AdoptionApplication) => void;
+  onAssignNfc?: (app: AdoptionApplication) => void;
 }
 
 const COLUMN_STYLES: Record<string, { bg: string; border: string; text: string }> = {
@@ -44,6 +45,7 @@ export const ApplicationColumn: React.FC<ApplicationColumnProps> = ({
   onRemove,
   onOpenDocuments,
   onOpenQuickView,
+  onAssignNfc,
 }) => {
   const { setNodeRef } = useDroppable({ id: status });
   const style = COLUMN_STYLES[status] || COLUMN_STYLES.SUBMITTED;
@@ -113,6 +115,7 @@ export const ApplicationColumn: React.FC<ApplicationColumnProps> = ({
                     showMenu={true}
                     onOpenDocuments={onOpenDocuments}
                     onOpenQuickView={onOpenQuickView}
+                    onAssignNfc={onAssignNfc}
                   />
                 ))
               ) : (
