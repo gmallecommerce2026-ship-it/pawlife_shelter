@@ -111,25 +111,24 @@ const CardStage = ({ card, scale }: { card: ShelterNfcCard; scale: number }) => 
 
 /* -------------------------------------------------------- animation "phóng ra" */
 
-/** Khung cắt (px, tính từ mép host của panel) trùng khít với ô được rê vào + tâm ô để zoom/lan màu từ đó */
-type Origin = { top: number; right: number; bottom: number; left: number; cx: number; cy: number; r: number };
-const FULL_ORIGIN: Origin = { top: 0, right: 0, bottom: 0, left: 0, cx: 0, cy: 0, r: 26 };
-const clipOf = (o: Origin) => `inset(${o.top}px ${o.right}px ${o.bottom}px ${o.left}px round ${o.r}px)`;
+/** Hình chữ nhật của ô (px, tính từ góc trên-trái của host panel) + kích thước host, để panel phóng ra từ đúng ô */
+type Origin = { left: number; top: number; w: number; h: number; hw: number; hh: number; r: number };
+const fullOrigin = (): Origin => {
+  const w = typeof window === 'undefined' ? 1200 : window.innerWidth;
+  const h = typeof window === 'undefined' ? 800 : window.innerHeight;
+  return { left: 0, top: 0, w, h, hw: w, hh: h, r: 26 };
+};
+const FULL_ORIGIN: Origin = fullOrigin();
 
-/** Panel: mở = clip-path nở từ ô ra toàn khung; đóng = co ngược về đúng ô vừa xem */
+/** Panel: mở = khung to dần từ đúng ô ra toàn khung (vị trí + kích thước); đóng = co ngược về ô vừa mở */
 const PANEL_V: Variants = {
-  closed: (o: Origin) => ({ clipPath: clipOf(o), transition: { duration: 0.4, ease: [0.64, 0, 0.78, 0] } }),
-  open: { clipPath: 'inset(0px 0px 0px 0px round 28px)', transition: { duration: 0.7, ease: EASE_OUT_EXPO } },
+  closed: (o: Origin) => ({ left: o.left, top: o.top, width: o.w, height: o.h, borderRadius: o.r, transition: { duration: 0.42, ease: [0.64, 0, 0.78, 0] } }),
+  open: (o: Origin) => ({ left: 0, top: 0, width: o.hw, height: o.hh, borderRadius: 28, transition: { duration: 0.62, ease: EASE_OUT_EXPO } }),
 };
-/** Nội dung zoom nhẹ từ tâm ô -> cảm giác ô "phóng to" chứ không chỉ mở khung */
+/** Nội dung dựng sẵn ở kích thước đầy đủ rồi thu nhỏ ĐỀU (không méo) về cỡ ô -> phóng to cùng khung, không fade */
 const ZOOM_V: Variants = {
-  closed: { scale: 0.5, opacity: 1, transition: { duration: 0.34, ease: [0.64, 0, 0.78, 0] } },
-  open: { scale: 1, opacity: 1, transition: { duration: 0.7, ease: EASE_OUT_EXPO } },
-};
-/** Màu của ô lan ra rồi nhạt dần; lúc co lại thì phủ ngược lên */
-const WASH_V: Variants = {
-  closed: { opacity: 1, transition: { duration: 0.28 } },
-  open: { opacity: 0, transition: { duration: 0.5, ease: 'easeOut' } },
+  closed: (o: Origin) => ({ scale: Math.min(1, o.w / Math.max(1, o.hw)), transition: { duration: 0.42, ease: [0.64, 0, 0.78, 0] } }),
+  open: { scale: 1, transition: { duration: 0.62, ease: EASE_OUT_EXPO } },
 };
 const DIM_V: Variants = { closed: { opacity: 0 }, open: { opacity: 1 } };
 /** Đổi mục khi panel đang mở: trượt theo hướng của mục (trên/dưới trong dock) */
@@ -262,16 +261,12 @@ export const NfcCardDetailModal = ({
     const tile = tileRefs.current[id];
     const desktop = window.innerWidth >= 1024;
     const host = desktop ? sectionRef.current?.getBoundingClientRect() : null;
-    if (!tile || reduceMotion || (desktop && !host)) return FULL_ORIGIN;
+    if (!tile || reduceMotion || (desktop && !host)) return fullOrigin();
     const t = tile.getBoundingClientRect();
     const hl = host?.left ?? 0, ht = host?.top ?? 0;
     const hw = host?.width ?? window.innerWidth, hh = host?.height ?? window.innerHeight;
-    const left = Math.max(0, t.left - hl), top = Math.max(0, t.top - ht);
-    const right = Math.max(0, hw - (t.right - hl)), bottom = Math.max(0, hh - (t.bottom - ht));
-    return {
-      left: Math.min(left, hw - 48), top: Math.min(top, hh - 48), right: Math.min(right, hw - 48), bottom: Math.min(bottom, hh - 48),
-      cx: Math.min(hw, Math.max(0, (t.left + t.right) / 2 - hl)), cy: Math.min(hh, Math.max(0, (t.top + t.bottom) / 2 - ht)), r: 26,
-    };
+    const left = t.left - hl, top = t.top - ht;
+    return { left, top, w: t.width, h: t.height, hw, hh, r: 26 };
   };
 
   /** Mở / đổi mục: ghi lại ô gốc (để bung ra & co về đúng ô) và hướng trượt khi đang đổi mục */
@@ -517,15 +512,9 @@ export const NfcCardDetailModal = ({
 
           <motion.div
             variants={PANEL_V} custom={origin}
-            className="absolute inset-0 flex flex-col overflow-hidden bg-white will-change-[clip-path] lg:rounded-[28px] lg:shadow-[0_30px_80px_rgba(13,6,45,0.28)]"
+            className="absolute overflow-hidden bg-white will-change-[width,height,left,top] lg:shadow-[0_30px_80px_rgba(13,6,45,0.28)]"
           >
-            {/* màu của ô lan ra từ tâm ô */}
-            <motion.div
-              aria-hidden variants={WASH_V} className="pointer-events-none absolute inset-0 z-[5]"
-              style={{ background: `radial-gradient(circle at ${origin.cx}px ${origin.cy}px, ${oa.fg}66 0%, ${oa.glow} 24%, transparent 64%)` }}
-            />
-
-            <motion.div variants={ZOOM_V} style={{ transformOrigin: `${origin.cx}px ${origin.cy}px` }} className="relative flex min-h-0 flex-1 flex-col">
+            <motion.div variants={ZOOM_V} custom={origin} style={{ width: origin.hw, height: origin.hh, transformOrigin: '0 0' }} className="relative flex flex-col">
               {/* header: tên mục + nút đóng (muốn xem khối khác thì đóng lại rồi chọn khối khác) */}
               <div className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-100 bg-white px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5">
                 <motion.div
