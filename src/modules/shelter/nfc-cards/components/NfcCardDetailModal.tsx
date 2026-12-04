@@ -118,18 +118,18 @@ const clipOf = (o: Origin) => `inset(${o.top}px ${o.right}px ${o.bottom}px ${o.l
 
 /** Panel: mở = clip-path nở từ ô ra toàn khung; đóng = co ngược về đúng ô vừa xem */
 const PANEL_V: Variants = {
-  closed: (o: Origin) => ({ clipPath: clipOf(o), transition: { duration: 0.42, ease: [0.64, 0, 0.78, 0] } }),
-  open: { clipPath: 'inset(0px 0px 0px 0px round 28px)', transition: { duration: 0.66, ease: EASE_OUT_EXPO } },
+  closed: (o: Origin) => ({ clipPath: clipOf(o), transition: { duration: 0.4, ease: [0.64, 0, 0.78, 0] } }),
+  open: { clipPath: 'inset(0px 0px 0px 0px round 28px)', transition: { duration: 0.7, ease: EASE_OUT_EXPO } },
 };
 /** Nội dung zoom nhẹ từ tâm ô -> cảm giác ô "phóng to" chứ không chỉ mở khung */
 const ZOOM_V: Variants = {
-  closed: { scale: 0.78, opacity: 0, transition: { duration: 0.3, ease: [0.64, 0, 0.78, 0] } },
-  open: { scale: 1, opacity: 1, transition: { duration: 0.64, ease: EASE_OUT_EXPO, delay: 0.03 } },
+  closed: { scale: 0.5, opacity: 1, transition: { duration: 0.34, ease: [0.64, 0, 0.78, 0] } },
+  open: { scale: 1, opacity: 1, transition: { duration: 0.7, ease: EASE_OUT_EXPO } },
 };
 /** Màu của ô lan ra rồi nhạt dần; lúc co lại thì phủ ngược lên */
 const WASH_V: Variants = {
   closed: { opacity: 1, transition: { duration: 0.28 } },
-  open: { opacity: 0, transition: { duration: 0.95, ease: 'easeOut', delay: 0.06 } },
+  open: { opacity: 0, transition: { duration: 0.5, ease: 'easeOut' } },
 };
 const DIM_V: Variants = { closed: { opacity: 0 }, open: { opacity: 1 } };
 /** Đổi mục khi panel đang mở: trượt theo hướng của mục (trên/dưới trong dock) */
@@ -281,7 +281,7 @@ export const NfcCardDetailModal = ({
     setOpen(id);
   };
 
-  // Esc: huỷ xác nhận -> đóng panel -> đóng modal; ← → đổi thẻ; ↑ ↓ đổi mục khi panel đang mở
+  // Esc: huỷ xác nhận -> đóng panel -> đóng modal; ← → đổi thẻ
   useEffect(() => {
     if (!card) return;
     const onKey = (e: KeyboardEvent) => {
@@ -296,11 +296,6 @@ export const NfcCardDetailModal = ({
       if (confirming) return;
       if (e.key === 'ArrowLeft' && onPrev) onPrev();
       if (e.key === 'ArrowRight' && onNext) onNext();
-      if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-        e.preventDefault();
-        const i = SECTIONS.findIndex((x) => x.id === open);
-        openTab(SECTIONS[(i + (e.key === 'ArrowDown' ? 1 : -1) + SECTIONS.length) % SECTIONS.length].id);
-      }
     };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -531,42 +526,17 @@ export const NfcCardDetailModal = ({
             />
 
             <motion.div variants={ZOOM_V} style={{ transformOrigin: `${origin.cx}px ${origin.cy}px` }} className="relative flex min-h-0 flex-1 flex-col">
-              {/* header: tên mục + dock — bấm vào icon để đổi mục */}
+              {/* header: tên mục + nút đóng (muốn xem khối khác thì đóng lại rồi chọn khối khác) */}
               <div className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-100 bg-white px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5">
                 <motion.div
                   key={open} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, ease: EASE_OUT_EXPO, delay: 0.1 }}
-                  className="hidden w-[200px] shrink-0 items-center gap-2.5 pl-1 sm:flex"
+                  className="flex min-w-0 shrink-0 items-center gap-2.5 pl-1"
                 >
                   <span className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: oa.bg, color: oa.fg }}><OpenIcon size={17} /></span>
                   <span className="truncate text-[15px] font-semibold text-[#0D062D]">{openMeta?.label}</span>
                 </motion.div>
 
-                <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto sm:justify-start">
-                  {SECTIONS.map(({ id, label, icon: Icon }) => {
-                    const on = open === id;
-                    const a = accentOf(id);
-                    return (
-                      <button
-                        key={id} type="button" title={label} aria-label={label} aria-pressed={on}
-                        onClick={() => openTab(id)}
-                        className={`relative flex h-9 w-10 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#E89B5A] ${on ? '' : 'hover:bg-gray-100'}`}
-                      >
-                        {/* kích thước nút cố định: đổi mục khi rê chuột giữ nguyên bố cục khi đổi mục */}
-                        {on && (
-                          <motion.span
-                            layoutId="nfc-dock-pill" transition={{ type: 'spring', stiffness: 520, damping: 36 }}
-                            className="absolute inset-0 rounded-full" style={{ background: a.fg, boxShadow: `0 6px 16px ${a.glow}` }}
-                          />
-                        )}
-                        <motion.span
-                          animate={{ scale: on ? 1.12 : 1 }} whileHover={{ scale: 1.2, rotate: on ? 0 : -8 }} transition={{ type: 'spring', stiffness: 500, damping: 18 }}
-                          className="relative z-10 flex" style={{ color: on ? '#fff' : a.fg }}
-                        ><Icon size={16} /></motion.span>
-                      </button>
-                    );
-                  })}
-                </div>
-
+                <div className="min-w-0 flex-1" />
                 <button type="button" onClick={closePanel} aria-label="Đóng chi tiết" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100"><X size={16} /></button>
               </div>
 
