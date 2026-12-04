@@ -31,7 +31,8 @@ export type NfcTagResult =
       canUnlink?: boolean;
     }
   | { outcome: 'brand'; uid: string; brand: { id: string; name: string } }
-  | { outcome: 'empty'; uid: string; canLink?: boolean };
+  | { outcome: 'empty'; uid: string; canLink?: boolean }
+  | { outcome: 'unknown'; uid: string; canLink?: boolean };
 
 /** Trình duyệt có đọc được NFC không (Chrome Android + HTTPS) */
 export const isWebNfcSupported = (): boolean =>

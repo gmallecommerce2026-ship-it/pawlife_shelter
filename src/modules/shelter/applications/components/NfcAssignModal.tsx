@@ -286,7 +286,7 @@ const ResultView = ({
   onLink: () => void;
   onUnlink: () => void;
 }) => {
-  if (result.outcome === 'empty') {
+  if (result.outcome === 'empty' || result.outcome === 'unknown') {
     if (!result.canLink) {
       return <Notice tone="info" text="Thẻ này chưa được gán cho bé nào. Tài khoản của bạn chưa có quyền gán thẻ." />;
     }
@@ -295,7 +295,9 @@ const ResultView = ({
     }
     return (
       <div className="rounded-2xl border border-gray-200 p-4">
-        <p className="text-[14px] font-semibold text-gray-900">Thẻ trống</p>
+        <p className="text-[14px] font-semibold text-gray-900">
+          {result.outcome === 'unknown' ? 'Thẻ chưa đăng ký trong hệ thống' : 'Thẻ trống'}
+        </p>
         <p className="mt-1 text-[13px] text-gray-500">
           Gán thẻ này cho bé {petName}. Sau đó chạm thẻ bất kỳ lúc nào để xem hồ sơ.
         </p>

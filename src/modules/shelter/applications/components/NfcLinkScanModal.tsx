@@ -222,7 +222,7 @@ const ResultView = ({
   onLink: () => void;
   onUnlink: () => void;
 }) => {
-  if (result.outcome === 'empty') {
+  if (result.outcome === 'empty' || result.outcome === 'unknown') {
     if (!result.canLink) {
       return <Notice tone="info" text="Thẻ này chưa được gán cho pet nào. Tài khoản của bạn chưa có quyền gán thẻ." />;
     }
