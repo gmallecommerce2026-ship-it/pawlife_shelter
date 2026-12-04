@@ -107,6 +107,36 @@ export const getNfcEventMeta = (type: string) =>
   (NFC_EVENT_META as Record<string, { label: string; color: string; dot: string }>)[type]
   ?? { label: type, color: '#6B6880', dot: '#A5A3B5' };
 
+/**
+ * Diễn giải `meta` của sự kiện thành các dòng tiếng Việt dễ đọc (thay vì in thô "grantId: ...").
+ * Trả về [] khi không có gì đáng hiển thị.
+ */
+export const describeNfcEventMeta = (type: string, meta?: Record<string, any> | null): string[] => {
+  if (!meta) return [];
+  const lines: string[] = [];
+  const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
+  const has = (v: unknown) => v !== null && v !== undefined && v !== '';
+
+  if (type === 'LINKED') {
+    if (has(meta.grantId)) lines.push('Gán với sự đồng ý của chủ pet');
+    else lines.push('Gán cho pet của trạm');
+  } else if (type === 'SUSPICIOUS_SCANS') {
+    const parts: string[] = [];
+    if (has(meta.scanCount)) parts.push(`${num(meta.scanCount)} lượt quét`);
+    if (has(meta.windowMinutes)) parts.push(`trong ${num(meta.windowMinutes)} phút`);
+    if (parts.length) lines.push(parts.join(' '));
+    if (has(meta.maxDistanceKm)) lines.push(`Khoảng cách xa nhất giữa các lần quét: ${num(meta.maxDistanceKm).toLocaleString('vi-VN')} km`);
+  }
+
+  // Khoá chưa biết: hiển thị nhãn dễ hiểu, không lộ mã nội bộ
+  const known = new Set(['grantId', 'scanCount', 'windowMinutes', 'maxDistanceKm']);
+  for (const [k, v] of Object.entries(meta)) {
+    if (known.has(k) || !has(v) || typeof v === 'object') continue;
+    lines.push(`${k}: ${String(v)}`);
+  }
+  return lines;
+};
+
 // ---------- Toàn bộ thông tin của thẻ (GET /nfc/shelter/tags/:id/detail) ----------
 export type Localized = string | { vi?: string; en?: string } | null | undefined;
 

@@ -8,9 +8,10 @@ import {
   Activity, Link2, Clock3, Cat, Dog,
 } from 'lucide-react';
 import {
-  SCAN_OUTCOME_LABEL, ShelterNfcDetail, fmtDateTime, fmtDay, getNfcEventMeta, timeAgo,
+  SCAN_OUTCOME_LABEL, ShelterNfcDetail, describeNfcEventMeta, fmtDateTime, fmtDay, getNfcEventMeta, timeAgo,
 } from '@/types/nfcCard';
 import { ADOPTION_COMMITMENTS_LIST, APPLICATION_STATUS_LABEL, NOTE_TYPE_OPTIONS, getPetAgeLabel } from '@/types/application';
+import { buildPdfTranslated } from '@/utils/adoptionFormI18n';
 import { getApplicantFlagLabel } from '@/constants/applicantFlag';
 import { getPetStatusMeta } from '@/constants/petStatus';
 import NfcStateBadge from './NfcStateBadge';
@@ -36,6 +37,18 @@ const imageUrls = (v: unknown): string[] => {
 
 const phoneLink = (p?: string | null) => (p ? <a href={`tel:${p}`} className="text-[#E89B5A] hover:underline">{p}</a> : null);
 const mailLink = (m?: string | null) => (m ? <a href={`mailto:${m}`} className="break-all text-[#E89B5A] hover:underline">{m}</a> : null);
+const isAgreed = (val: unknown): boolean => {
+  if (val === true || val === 1) return true;
+  if (typeof val === 'string') return ['có', 'co', 'yes', 'true', 'đồng ý', 'dong y', '1'].includes(val.trim().toLowerCase());
+  return false;
+};
+const readCommitment = (raw: any, key: string, label: string): boolean => {
+  let c = raw;
+  if (typeof c === 'string') { try { c = JSON.parse(c); } catch { return false; } }
+  if (!c) return false;
+  if (Array.isArray(c)) return c.includes(key) || c.includes(label);
+  return isAgreed(c[key] ?? c[label]);
+};
 const dateOnly = (d?: string | null) => (d ? fmtDay(d) : null);
 
 /* ================================================================== THẺ */
@@ -397,8 +410,11 @@ export const OwnerSection = ({ d }: { d: Detail }) => {
 
 export const ApplicationSection = ({ d }: { d: Detail }) => {
   const a = d.application;
+  // Dùng đúng bộ dịch của kanban (ApplicationDetailBody) để hai nơi hiển thị giống nhau
+  const tr = a ? buildPdfTranslated(a as any) : null;
+  const trv = (raw: unknown, translated?: string | null) => (typeof raw === 'string' && raw.trim() ? translated ?? raw : null);
   return (
-    <Section id="application" icon={ClipboardList} title="Đơn đăng ký nhận nuôi">
+    <Section id="application" icon={ClipboardList} title="Đơn nhận nuôi">
       {d.restricted ? (
         <Notice tone="warn">Pet thuộc khách hàng nên đơn nhận nuôi không hiển thị với shelter.</Notice>
       ) : !a ? (
@@ -418,7 +434,7 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
             <Field label="Zalo" value={a.zalo} />
             <Field label="Email (đơn web)" value={mailLink(a.contactEmail)} />
             <Field label="Ngày sinh" value={dateOnly(a.dob)} />
-            <Field label="Nhận nuôi cho" value={a.adoptFor === 'Myself' ? 'Bản thân' : a.adoptFor === 'Someone else' ? 'Người khác' : a.adoptFor} />
+            <Field label="Nhận nuôi cho" value={trv(a.adoptFor, tr?.adoptFor)} />
             <Field label="SĐT đã chuẩn hoá" value={a.phoneNormalized} mono />
             <Field label="Zalo đã chuẩn hoá" value={a.zaloNormalized} mono />
             <Field label="Đơn web gắn vào tài khoản lúc" value={fmtDateTime(a.claimedAt)} />
@@ -427,32 +443,32 @@ export const ApplicationSection = ({ d }: { d: Detail }) => {
           <SubTitle>B. Điều kiện sống</SubTitle>
           <FieldGrid>
             <Field label="Địa chỉ" value={a.location} wide />
-            <Field label="Loại nhà ở" value={a.housing} />
-            <Field label="Có trẻ nhỏ" value={yn(a.children)} />
-            <Field label="Nhốt chuồng" value={yn(a.cage)} />
+            <Field label="Loại nhà ở" value={trv(a.housing, tr?.housing)} />
+            <Field label="Trẻ em trong nhà" value={trv(a.children, tr?.children)} />
+            <Field label="Kế hoạch chuồng / xích" value={trv(a.cage, tr?.cage)} />
           </FieldGrid>
 
           <SubTitle>C & D. Kinh nghiệm & công việc</SubTitle>
           <FieldGrid>
-            <Field label="Kinh nghiệm nuôi pet" value={yn(a.petExperience)} />
-            <Field label="Tình trạng việc làm" value={a.employmentStatus} />
+            <Field label="Từng nuôi thú cưng" value={trv(a.petExperience, tr?.petExperience)} />
+            <Field label="Tình trạng việc làm" value={trv(a.employmentStatus, tr?.employmentStatus)} />
           </FieldGrid>
           <div className="mt-4"><TextBlock label="Lịch sử nuôi pet trước đây" text={a.prevPetHistory} /></div>
 
           <SubTitle>E. Cam kết nhận nuôi</SubTitle>
-          <div className="mb-4"><TextBlock label="Lý do nhận nuôi" text={a.adoptionReason} /></div>
+          <div className="mb-4"><TextBlock label="Lý do nhận nuôi" text={trv(a.adoptionReason, tr?.adoptionReason)} /></div>
           <ul className="grid gap-2 sm:grid-cols-2">
             {ADOPTION_COMMITMENTS_LIST.map((c) => (
               <li key={c.key} className="flex items-center justify-between gap-3 rounded-xl bg-[#F9F9FB] px-4 py-2.5 text-[13px]">
                 <span className="text-gray-600">{c.labelVi}</span>
-                <span className="font-semibold text-[#0D062D]">{yn(a.commitments?.[c.key])}</span>
+                <span className="font-semibold text-[#0D062D]">{readCommitment(a.commitments, c.key, c.labelVi) ? 'Có' : 'Không'}</span>
               </li>
             ))}
             {Object.entries(a.commitments ?? {})
               .filter(([k]) => !ADOPTION_COMMITMENTS_LIST.some((c) => c.key === k))
               .map(([k, v]) => (
                 <li key={k} className="flex items-center justify-between gap-3 rounded-xl bg-[#F9F9FB] px-4 py-2.5 text-[13px]">
-                  <span className="text-gray-600">{k}</span><span className="font-semibold text-[#0D062D]">{yn(String(v))}</span>
+                  <span className="text-gray-600">{k}</span><span className="font-semibold text-[#0D062D]">{isAgreed(v) ? 'Có' : 'Không'}</span>
                 </li>
               ))}
           </ul>
@@ -628,7 +644,7 @@ export const EventsSection = ({ d }: { d: Detail }) => (
       <ol className="relative ml-2 space-y-3 border-l-2 border-gray-100 pl-6">
         {d.events.map((e, i) => {
           const m = getNfcEventMeta(e.type);
-          const meta = e.meta && Object.keys(e.meta).length > 0 ? e.meta : null;
+          const metaLines = describeNfcEventMeta(e.type, e.meta);
           return (
             <li key={i} className="relative rounded-2xl bg-[#F9F9FB] px-4 py-3">
               <span className="absolute -left-[33px] top-4 h-3 w-3 rounded-full ring-4 ring-white" style={{ background: m.dot }} />
@@ -637,9 +653,9 @@ export const EventsSection = ({ d }: { d: Detail }) => (
                 <p className="text-[12px] text-gray-400">{fmtDateTime(e.createdAt)}</p>
               </div>
               <p className="text-[12.5px] text-gray-500">{e.actorName ?? 'Hệ thống / không rõ người thực hiện'}</p>
-              {meta && (
-                <p className="mt-1.5 break-words rounded-lg bg-white px-3 py-1.5 font-mono text-[11.5px] text-gray-500 ring-1 ring-gray-100">
-                  {Object.entries(meta).map(([k, v]) => `${k}: ${toText(v)}`).join(' · ')}
+              {metaLines.length > 0 && (
+                <p className="mt-1.5 break-words rounded-lg bg-white px-3 py-1.5 text-[12.5px] text-gray-600 ring-1 ring-gray-100">
+                  {metaLines.join(' · ')}
                 </p>
               )}
             </li>

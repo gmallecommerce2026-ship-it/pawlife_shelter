@@ -7,7 +7,7 @@ import { toast } from 'react-hot-toast';
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, type Variants } from 'framer-motion';
 import {
   X, PawPrint, ScanLine, Link2Off, Loader2, User, Power, ChevronLeft, ChevronRight, Printer, Nfc,
-  Stethoscope, ClipboardList, ListChecks, RefreshCw, ExternalLink, Pin, PinOff, Lock, Copy, Check,
+  Stethoscope, ClipboardList, ListChecks, RefreshCw, ExternalLink, Lock, Copy, Check,
   ArrowUpRight, Syringe, ShieldAlert,
 } from 'lucide-react';
 import { ShelterNfcCard, ShelterNfcDetail, fmtDay, getNfcEventMeta, groupUid, timeAgo, uidBytes } from '@/types/nfcCard';
@@ -116,9 +116,6 @@ type Origin = { top: number; right: number; bottom: number; left: number; cx: nu
 const FULL_ORIGIN: Origin = { top: 0, right: 0, bottom: 0, left: 0, cx: 0, cy: 0, r: 26 };
 const clipOf = (o: Origin) => `inset(${o.top}px ${o.right}px ${o.bottom}px ${o.left}px round ${o.r}px)`;
 
-/** Thời gian "nạp" khi rê vào ô trước khi nó bung ra (lướt ngang qua không bị nháy) */
-const HOVER_INTENT_MS = 170;
-
 /** Panel: mở = clip-path nở từ ô ra toàn khung; đóng = co ngược về đúng ô vừa xem */
 const PANEL_V: Variants = {
   closed: (o: Origin) => ({ clipPath: clipOf(o), transition: { duration: 0.42, ease: [0.64, 0, 0.78, 0] } }),
@@ -144,18 +141,17 @@ const SWAP_V: Variants = {
 /* -------------------------------------------------------------- ô bento */
 
 const Tile = ({
-  id, label, icon: Icon, index, className = '', photo = false, backdrop, charging, reg, onEnter, onLeave, onPick, children,
+  id, label, icon: Icon, index, className = '', photo = false, backdrop, reg, onPick, children,
 }: {
   id: SecId; label: string; icon: React.ElementType; index: number; className?: string; photo?: boolean; backdrop?: React.ReactNode;
-  charging: boolean; reg: (id: SecId, el: HTMLElement | null) => void;
-  onEnter: (id: SecId) => void; onLeave: () => void; onPick: (id: SecId) => void; children: React.ReactNode;
+  reg: (id: SecId, el: HTMLElement | null) => void;
+  onPick: (id: SecId) => void; children: React.ReactNode;
 }) => {
   const a = accentOf(id);
   return (
     <motion.div
       ref={(el) => { reg(id, el); }}
       role="button" tabIndex={0} aria-label={`Mở ${label}`}
-      onMouseEnter={() => onEnter(id)} onMouseLeave={onLeave} onFocus={() => onEnter(id)}
       onClick={() => onPick(id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(id); } }}
       onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
@@ -164,8 +160,8 @@ const Tile = ({
       }}
       initial={{ opacity: 0, y: 20, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.55, ease: EASE_OUT_EXPO, delay: 0.05 * index } }}
-      whileHover={{ y: -5, scale: 1.02, boxShadow: `0 22px 46px ${a.glow}`, transition: { type: 'spring', stiffness: 380, damping: 24 } }}
-      whileTap={{ scale: 0.985 }}
+      whileHover={{ y: -4, scale: 1.012, boxShadow: `0 18px 38px ${a.glow}`, transition: { type: 'spring', stiffness: 380, damping: 26 } }}
+      whileTap={{ scale: 0.97, transition: { duration: 0.12 } }}
       style={{ boxShadow: '0 2px 14px rgba(13,6,45,0.06)' }}
       className={`group relative flex min-h-[150px] min-w-0 cursor-pointer flex-col overflow-hidden rounded-[26px] p-4 text-left outline-none lg:min-h-0 ${photo ? 'bg-[#0D062D]' : 'bg-white'} focus-visible:ring-2 focus-visible:ring-[#E89B5A] ${className}`}
     >
@@ -180,11 +176,6 @@ const Tile = ({
         <ArrowUpRight size={16} style={{ color: photo ? '#fff' : a.fg }} className="ml-auto -translate-x-1 translate-y-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100" />
       </div>
       <div className="relative z-10 mt-3 min-h-0 flex-1">{children}</div>
-      {/* thanh "nạp" — đầy là ô phóng ra */}
-      {charging && (
-        <motion.span aria-hidden className="absolute inset-x-0 bottom-0 z-20 h-[3px] origin-left" style={{ background: a.fg }}
-          initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: HOVER_INTENT_MS / 1000, ease: 'linear' }} />
-      )}
     </motion.div>
   );
 };
@@ -207,8 +198,8 @@ const lastDays = (n: number) => Array.from({ length: n }, (_, i) => {
 /**
  * Chi tiết thẻ NFC, 1 màn hình không cuộn:
  *  - trái: sân khấu thẻ 3D + mã UID + thao tác
- *  - phải: ô bento xem trước từng mục; RÊ CHUỘT vào ô để mở chi tiết đầy đủ dạng panel nổi
- *    (chạm / bấm để ghim panel; điện thoại thì mở toàn màn hình).
+ *  - phải: ô bento xem trước từng mục; rê chuột chỉ nâng ô lên + đổ bóng, BẤM vào ô để
+ *    mở chi tiết đầy đủ dạng panel phóng ra từ ô (điện thoại thì mở toàn màn hình).
  */
 export const NfcCardDetailModal = ({
   card, onClose, onChanged, canLink = false, canUnlink = false, onPrev, onNext, position,
@@ -229,18 +220,14 @@ export const NfcCardDetailModal = ({
   const [unlinking, setUnlinking] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [open, setOpen] = useState<SecId | null>(null);
-  const [pinned, setPinned] = useState(false);
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState({ h: 900, desktop: true });
   const [origin, setOrigin] = useState<Origin>(FULL_ORIGIN);
   const [dir, setDir] = useState(0);
-  const [charging, setCharging] = useState<SecId | null>(null);
   const reduceMotion = useReducedMotion();
   const paneRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const tileRefs = useRef<Partial<Record<SecId, HTMLElement>>>({});
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lockUntil = useRef(0);
 
   const cardId = card?.id;
 
@@ -250,11 +237,10 @@ export const NfcCardDetailModal = ({
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
 
   // Đổi thẻ: bỏ dữ liệu cũ, đóng panel
   useEffect(() => {
-    setLoaded(null); setError(null); setConfirming(false); setOpen(null); setPinned(false);
+    setLoaded(null); setError(null); setConfirming(false); setOpen(null);
   }, [cardId]);
   useEffect(() => { paneRef.current?.scrollTo({ top: 0 }); }, [open]);
 
@@ -267,7 +253,7 @@ export const NfcCardDetailModal = ({
     return () => { alive = false; };
   }, [cardId, card?.state, card?.scanCount, card?.linkedAt, reloadKey]);
 
-  const closePanel = () => { clearTimeout(timer.current); lockUntil.current = Date.now() + 650; setCharging(null); setOpen(null); setPinned(false); };
+  const closePanel = () => setOpen(null);
 
   const reg = (id: SecId, el: HTMLElement | null) => { if (el) tileRefs.current[id] = el; else delete tileRefs.current[id]; };
 
@@ -290,8 +276,6 @@ export const NfcCardDetailModal = ({
 
   /** Mở / đổi mục: ghi lại ô gốc (để bung ra & co về đúng ô) và hướng trượt khi đang đổi mục */
   const openTab = (id: SecId) => {
-    clearTimeout(timer.current);
-    setCharging(null);
     setOrigin(measure(id));
     setDir(open && open !== id ? Math.sign(SECTIONS.findIndex((x) => x.id === id) - SECTIONS.findIndex((x) => x.id === open)) : 0);
     setOpen(id);
@@ -334,20 +318,8 @@ export const NfcCardDetailModal = ({
   const app = detail?.application ?? null;
   const scale = view.desktop ? Math.min(1.2, Math.max(0.62, (view.h - 500) / 319)) : 0.72;
 
-  // Rê chuột có độ trễ nhỏ (thanh nạp ở đáy ô) để lướt ngang qua không bị nháy
-  const hoverIn = (id: SecId, delay = HOVER_INTENT_MS) => {
-    clearTimeout(timer.current);
-    if (Date.now() < lockUntil.current) return;
-    if (!open) setCharging(id);
-    timer.current = setTimeout(() => openTab(id), delay);
-  };
-  const hoverOut = () => { clearTimeout(timer.current); setCharging(null); };
-  const pick = (id: SecId) => { openTab(id); setPinned(true); };
-  const leaveArea = () => {
-    clearTimeout(timer.current);
-    if (!pinned && open) timer.current = setTimeout(() => setOpen(null), 300);
-  };
-  const enterArea = () => { if (open) clearTimeout(timer.current); };
+  // Chỉ mở khi BẤM vào ô; rê chuột chỉ nâng ô lên + đổ bóng để gợi ý có thể mở
+  const pick = (id: SecId) => openTab(id);
 
   const doUnlink = async () => {
     setUnlinking(true);
@@ -385,7 +357,7 @@ export const NfcCardDetailModal = ({
   };
 
   const act = 'flex h-10 items-center justify-center gap-1.5 rounded-2xl px-2 text-[12.5px] font-semibold transition-colors disabled:opacity-60';
-  const tp = { onEnter: (id: SecId) => hoverIn(id), onLeave: hoverOut, onPick: pick, reg };
+  const tp = { onPick: pick, reg };
 
   /* --------------------------------------------------------------- nội dung các ô */
   const petStatus = getPetStatusMeta(pet?.status ?? card.petStatus);
@@ -402,7 +374,7 @@ export const NfcCardDetailModal = ({
     <div className="grid grid-cols-2 gap-3 lg:h-full lg:grid-cols-12 lg:grid-rows-[1.2fr_1fr_1fr]">
       {/* PET — ảnh làm nền */}
       <Tile
-        id="pet" index={0} charging={charging === 'pet'} label="Pet" icon={PawPrint} photo className="col-span-2 min-h-[240px] lg:col-span-5 lg:row-span-2" {...tp}
+        id="pet" index={0} label="Pet" icon={PawPrint} photo className="col-span-2 min-h-[240px] lg:col-span-5 lg:row-span-2" {...tp}
         backdrop={(
           <>
             {photo
@@ -432,7 +404,7 @@ export const NfcCardDetailModal = ({
       </Tile>
 
       {/* THẺ */}
-      <Tile id="card" index={1} charging={charging === 'card'} label="Thẻ NFC" icon={Nfc} className="lg:col-span-4" {...tp}>
+      <Tile id="card" index={1} label="Thẻ NFC" icon={Nfc} className="lg:col-span-4" {...tp}>
         <div className="flex h-full flex-col justify-between">
           <div className="flex items-end gap-5">
             <div><p className="text-[36px] font-semibold leading-none text-[#0D062D]">{card.scanCount.toLocaleString('vi-VN')}</p><p className="mt-1 text-[12px] text-gray-400">lượt quét</p></div>
@@ -446,7 +418,7 @@ export const NfcCardDetailModal = ({
       </Tile>
 
       {/* CHỦ PET */}
-      <Tile id="owner" index={2} charging={charging === 'owner'} label="Chủ pet" icon={User} className="lg:col-span-3" {...tp}>
+      <Tile id="owner" index={2} label="Chủ pet" icon={User} className="lg:col-span-3" {...tp}>
         {!detail ? <Skeleton /> : restricted ? <Locked /> : !owner ? (
           <p className="text-[13px] text-gray-400">Chưa có chủ — chưa hoàn tất bàn giao.</p>
         ) : (
@@ -464,7 +436,7 @@ export const NfcCardDetailModal = ({
       </Tile>
 
       {/* ĐƠN NHẬN NUÔI — stepper */}
-      <Tile id="application" index={3} charging={charging === 'application'} label="Đơn nhận nuôi" icon={ClipboardList} className="lg:col-span-4" {...tp}>
+      <Tile id="application" index={3} label="Đơn nhận nuôi" icon={ClipboardList} className="lg:col-span-4" {...tp}>
         {!detail ? <Skeleton /> : restricted ? <Locked /> : !app ? (
           <p className="text-[13px] text-gray-400">Pet chưa có đơn nhận nuôi.</p>
         ) : (
@@ -487,7 +459,7 @@ export const NfcCardDetailModal = ({
       </Tile>
 
       {/* LỊCH SỬ QUÉT — biểu đồ 7 ngày */}
-      <Tile id="scans" index={4} charging={charging === 'scans'} label="Lịch sử quét" icon={ScanLine} className="lg:col-span-3" {...tp}>
+      <Tile id="scans" index={4} label="Lịch sử quét" icon={ScanLine} className="lg:col-span-3" {...tp}>
         {!detail ? <Skeleton /> : (
           <div className="flex h-full flex-col justify-between">
             <p className="text-[12px] text-gray-400"><b className="text-[22px] font-semibold text-[#0D062D]">{counts.reduce((a, b) => a + b, 0)}</b> lượt / 7 ngày</p>
@@ -502,7 +474,7 @@ export const NfcCardDetailModal = ({
       </Tile>
 
       {/* Y TẾ */}
-      <Tile id="medical" index={5} charging={charging === 'medical'} label="Y tế" icon={Stethoscope} className="lg:col-span-4" {...tp}>
+      <Tile id="medical" index={5} label="Y tế" icon={Stethoscope} className="lg:col-span-4" {...tp}>
         {!detail ? <Skeleton /> : restricted ? <Locked>Hồ sơ y tế không hiển thị</Locked> : (
           <div className="flex h-full items-center gap-4">
             <p className="text-[36px] font-semibold leading-none text-[#0D062D]">{meds.length}</p>
@@ -515,7 +487,7 @@ export const NfcCardDetailModal = ({
       </Tile>
 
       {/* LỊCH SỬ THAO TÁC — 3 sự kiện gần nhất */}
-      <Tile id="events" index={6} charging={charging === 'events'} label="Lịch sử thao tác" icon={ListChecks} className="col-span-2 lg:col-span-8" {...tp}>
+      <Tile id="events" index={6} label="Lịch sử thao tác" icon={ListChecks} className="col-span-2 lg:col-span-8" {...tp}>
         {!detail ? <Skeleton /> : detail.events.length === 0 ? <p className="text-[13px] text-gray-400">Chưa có thao tác nào.</p> : (
           <div className="grid h-full grid-cols-1 gap-2 sm:grid-cols-3">
             {detail.events.slice(0, 3).map((e, i) => {
@@ -559,7 +531,7 @@ export const NfcCardDetailModal = ({
             />
 
             <motion.div variants={ZOOM_V} style={{ transformOrigin: `${origin.cx}px ${origin.cy}px` }} className="relative flex min-h-0 flex-1 flex-col">
-              {/* header: tên mục + dock — rê vào icon để đổi mục */}
+              {/* header: tên mục + dock — bấm vào icon để đổi mục */}
               <div className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-100 bg-white px-3 py-2.5 pt-[calc(0.625rem+env(safe-area-inset-top))] lg:pt-2.5">
                 <motion.div
                   key={open} initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, ease: EASE_OUT_EXPO, delay: 0.1 }}
@@ -576,10 +548,10 @@ export const NfcCardDetailModal = ({
                     return (
                       <button
                         key={id} type="button" title={label} aria-label={label} aria-pressed={on}
-                        onMouseEnter={() => hoverIn(id, 90)} onMouseLeave={hoverOut} onClick={() => openTab(id)}
+                        onClick={() => openTab(id)}
                         className={`relative flex h-9 w-10 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#E89B5A] ${on ? '' : 'hover:bg-gray-100'}`}
                       >
-                        {/* kích thước nút cố định: đổi mục khi rê chuột không làm các nút xô lệch dưới con trỏ */}
+                        {/* kích thước nút cố định: đổi mục khi rê chuột giữ nguyên bố cục khi đổi mục */}
                         {on && (
                           <motion.span
                             layoutId="nfc-dock-pill" transition={{ type: 'spring', stiffness: 520, damping: 36 }}
@@ -595,10 +567,6 @@ export const NfcCardDetailModal = ({
                   })}
                 </div>
 
-                <button type="button" onClick={() => setPinned((p) => !p)} title={pinned ? 'Bỏ ghim (tự đóng khi rời chuột)' : 'Ghim panel'}
-                  className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors lg:flex ${pinned ? 'bg-[#FFF4EA] text-[#E89B5A]' : 'text-gray-400 hover:bg-gray-100'}`}>
-                  {pinned ? <Pin size={15} /> : <PinOff size={15} />}
-                </button>
                 <button type="button" onClick={closePanel} aria-label="Đóng chi tiết" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100"><X size={16} /></button>
               </div>
 
@@ -702,7 +670,7 @@ export const NfcCardDetailModal = ({
           </aside>
 
           {/* -------- phải: bento + panel nổi */}
-          <section ref={sectionRef} className="relative min-h-0 min-w-0" onMouseEnter={enterArea} onMouseLeave={leaveArea}>
+          <section ref={sectionRef} className="relative min-h-0 min-w-0">
             {tiles}
             {panel}
           </section>
