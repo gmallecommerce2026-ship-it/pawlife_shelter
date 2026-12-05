@@ -510,6 +510,13 @@ export const PetForm: React.FC<{ mode: 'create' | 'edit'; initialPet?: any }> = 
     setDobMode('age');
   };
 
+  // Sinh Pet ID ngẫu nhiên gồm 6 chữ số (000000 - 999999)
+  const handleGeneratePetId = () => {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    setShelterInternalId(String(buf[0] % 1_000_000).padStart(6, '0'));
+  };
+
   // Khi nhập tuổi -> auto set dob = 1/1 của năm tương ứng
   useEffect(() => {
     if (dobMode === 'age' && ageYears !== undefined && ageYears >= 0) {
@@ -1053,13 +1060,24 @@ export const PetForm: React.FC<{ mode: 'create' | 'edit'; initialPet?: any }> = 
                 </div> */}
 
                 <div className="bg-[#F9F9F9] border border-gray-200 rounded-2xl px-4 py-3">
-                  <label className="text-[11px] text-[#8E8E93] block mb-1">Pet ID</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] text-[#8E8E93]">Pet ID</label>
+                    {isEditing && (
+                      <button
+                        type="button"
+                        onClick={handleGeneratePetId}
+                        className="text-[10px] font-semibold text-[#E89B5A] hover:underline"
+                      >
+                        Generate ID
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={shelterInternalId}
                     onChange={(e) => setShelterInternalId(e.target.value)}
                     disabled={!isEditing}
-                    placeholder="VD: SHL-00123"
+                    placeholder="Nhập hoặc bấm Generate ID"
                     className="w-full bg-transparent text-[14px] font-semibold text-black outline-none uppercase tracking-wide disabled:text-black"
                   />
                 </div>
